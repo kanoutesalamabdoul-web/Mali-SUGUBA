@@ -18,10 +18,13 @@ nav button{border-radius:99px;padding:8px}[hidden]{display:none}
 img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:8px}
 input,select{font:inherit;width:100%;padding:11px;margin-bottom:8px;border:1px solid var(--line);border-radius:8px;background:var(--card)}
 a{color:var(--or);display:block;margin:8px 0;font-weight:700}
+:root{color-scheme:light}
+:root[data-theme=dark]{--bg:#121214;--card:#1d1d21;--fg:#eee;--line:#33333a;color-scheme:dark}
+input,select{color:var(--fg)}
 </style>
 </head>
 <body>
-<header style="position:relative"><button id="ba" aria-label="Administrateur" style="position:absolute;right:12px;top:14px">👤⚙️</button><h1>Mali Suguba</h1>Le grand marché du Mali</header>
+<header style="position:relative"><button id="br" aria-label="Réglages" style="position:absolute;right:76px;top:14px">⚙️</button><button id="ba" aria-label="Administrateur" style="position:absolute;right:12px;top:14px">👤⚙️</button><h1>Mali Suguba</h1>Le grand marché du Mali</header>
 <main>
 <nav><button id="bc">Acheter</button><button id="bv">Espace commerçant</button></nav>
 <p id="info" role="status"></p>
@@ -124,6 +127,12 @@ function connexion(){say("Connexion commerçant");const m=field("E-mail","email"
 view.replaceChildren(form("Se connecter",[m,p],async()=>{check(await db.auth.signInWithPassword({email:m.value,password:p.value}));commercant()}),
 btn("Créer mon compte",async()=>{if(!m.reportValidity()||!p.reportValidity())return;const d=check(await db.auth.signUp({email:m.value,password:p.value}));d.session?commercant():say("Vérifiez votre e-mail, puis connectez-vous.")}))}
 $("bc").onclick=marches;$("bv").onclick=()=>commercant();$("ba").onclick=accesAdmin;
+let pref={theme:"auto",taille:"15px"};try{pref={...pref,...JSON.parse(localStorage.getItem("ms-pref"))}}catch(e){}
+const sombre=matchMedia("(prefers-color-scheme: dark)");
+function appliquer(){document.documentElement.dataset.theme=pref.theme==="auto"?(sombre.matches?"dark":"light"):pref.theme;document.body.style.fontSize=pref.taille}
+sombre.addEventListener("change",appliquer);appliquer();
+$("br").onclick=()=>{say("Réglages");const choix=(titre,k,opts)=>{const x=el("select");opts.forEach(([v,t])=>x.add(new Option(t,v)));x.value=pref[k];x.onchange=()=>{pref[k]=x.value;appliquer();try{localStorage.setItem("ms-pref",JSON.stringify(pref))}catch(e){}};return [el("label",titre),x]};
+view.replaceChildren(card(...choix("Thème","theme",[["auto","Automatique"],["light","Clair"],["dark","Sombre"]]),...choix("Taille du texte","taille",[["15px","Normale"],["17px","Grande"],["19px","Très grande"]])))};
 Promise.all([db.from("reglages").select("*").single(),db.from("tarifs").select("*")]).then(([r,t])=>{if(r.data)R=r.data;(t.data||[]).forEach(x=>T[x.marche]=x.prix);marches()});
 </script>
 </body>
