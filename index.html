@@ -24,7 +24,7 @@ input,select{color:var(--fg)}
 </style>
 </head>
 <body>
-<header style="position:relative"><button id="br" aria-label="Réglages" style="position:absolute;right:76px;top:14px">⚙️</button><button id="ba" aria-label="Administrateur" style="position:absolute;right:12px;top:14px">👤⚙️</button><h1>Mali Suguba</h1>Le grand marché du Mali</header>
+<header style="position:relative;padding:14px 68px;text-align:center"><button id="br" aria-label="Réglages" style="position:absolute;left:12px;top:14px">⚙️</button><button id="ba" aria-label="Administrateur" style="position:absolute;right:12px;top:14px">👤⚙️</button><h1>Mali Suguba</h1>Le grand marché du Mali</header>
 <main>
 <nav><button id="bc">Acheter</button><button id="bv">Espace commerçant</button></nav>
 <p id="info" role="status"></p>
@@ -93,7 +93,9 @@ const code="MS-"+b.id+"-"+Math.random().toString(36).slice(2,6).toUpperCase(),op
 const g=el("div","",{className:"grid"});for(const [t,src] of [["Orange Money",QR_OM],["Wave",QR_WAVE]])g.append(card(el("b",t),el("img","",{src,alt:"QR "+t,style:"object-fit:contain"})));
 view.append(card(el("h3","Abonnement : "+money(prix(b.marche))+" / 30 jours"),el("p","Le premier mois d’essai est gratuit, après validation de votre boutique. Payez uniquement au numéro officiel de Mali Suguba : +223 71 61 20 12. Ne communiquez jamais votre code secret."),g,form("J’ai payé",[op],async()=>{if(h.some(p=>p.statut==="en attente"))return say("Un paiement est déjà en cours de vérification.");check(await db.from("paiements").insert({boutique_id:b.id,reference:op.value+" · "+code}));await commercant("Paiement");say("Envoyé. Code de suivi : "+code)}),wa("22371612012","Paiement boutique n° "+b.id+" "+b.nom,"Envoyer ma preuve de paiement")),
 ...h.map(p=>p.valide_le?card(el("div",recu(b,p),{style:"white-space:pre-line"}),partager(recu(b,p))):card(el("div",p.reference+" : "+p.statut))))}
-let ongletAdmin="Demandes";
+let ongletAdmin="Demandes",enAdmin=false;
+async function quitterAdmin(){if(enAdmin){enAdmin=false;await db.auth.signOut()}}
+document.addEventListener("visibilitychange",()=>{if(document.hidden&&enAdmin)quitterAdmin().then(marches)});
 async function admin(t=ongletAdmin){ongletAdmin=t;say("Back-office");
 const [bs,ps]=(await Promise.all([db.from("boutiques").select("*").order("id",{ascending:false}),db.from("paiements").select("*").order("id",{ascending:false})])).map(check);
 view.replaceChildren(onglets(["Demandes","Paiements","Reçus","Boutiques","Tarifs"],t,admin));
@@ -104,8 +106,8 @@ if(t==="Reçus")for(const p of vide(ps.filter(p=>p.valide_le).sort((a,b)=>b.vali
 if(t==="Boutiques")for(const b of vide(bs.filter(b=>b.abonne_jusqu)))view.append(card(el("b",b.nom+" · "+b.marche),el("div",(b.validee&&b.abonne_jusqu>=today()?"Active":"Inactive")+" · fin le "+jour(b.abonne_jusqu)),...(b.validee?[btn("Suspendre",async()=>{check(await db.rpc("admin_suspendre",{p_boutique:b.id}));admin()})]:[])));
 if(t==="Tarifs"){const i=MARCHES.map(m=>[m,el("input","",{type:"number",min:0,value:prix(m)})]),w=el("input","",{value:R.annonce,placeholder:"Annonce ou promotion"});
 view.append(form("Enregistrer",[...i.flatMap(([m,x])=>[el("label",m),x]),el("label","Annonce sur l’accueil"),w],async()=>{check(await db.from("tarifs").upsert(i.map(([marche,x])=>({marche,prix:+x.value}))));i.forEach(([m,x])=>T[m]=+x.value);R=check(await db.from("reglages").update({annonce:w.value}).eq("id",1).select().single());say("Enregistré")}))}}
-async function accesAdmin(){if(check(await db.rpc("est_admin")))return admin();say("Accès administrateur");const m=field("E-mail","email"),p=field("Mot de passe","password");
-view.replaceChildren(form("Entrer",[m,p],async()=>{check(await db.auth.signInWithPassword({email:m.value,password:p.value}));if(check(await db.rpc("est_admin")))return admin();await db.auth.signOut();say("Ce compte n’est pas administrateur.")}))}
+async function accesAdmin(){await db.auth.signOut();enAdmin=false;say("Accès administrateur");const m=field("E-mail","email"),p=field("Mot de passe","password");
+view.replaceChildren(form("Entrer",[m,p],async()=>{check(await db.auth.signInWithPassword({email:m.value,password:p.value}));if(check(await db.rpc("est_admin"))){enAdmin=true;return admin()}await db.auth.signOut();say("Ce compte n’est pas administrateur.")}))}
 let onglet="Commandes";
 async function commercant(t=onglet){const {data:{session}}=await db.auth.getSession();if(!session)return connexion();
 const b=check(await db.from("boutiques").select("*").eq("proprietaire",session.user.id).maybeSingle());const out=btn("Se déconnecter",async()=>{await db.auth.signOut();connexion()});
@@ -126,12 +128,12 @@ view.append(out)}
 function connexion(){say("Connexion commerçant");const m=field("E-mail","email"),p=field("Mot de passe (6 caractères minimum)","password");p.minLength=6;
 view.replaceChildren(form("Se connecter",[m,p],async()=>{check(await db.auth.signInWithPassword({email:m.value,password:p.value}));commercant()}),
 btn("Créer mon compte",async()=>{if(!m.reportValidity()||!p.reportValidity())return;const d=check(await db.auth.signUp({email:m.value,password:p.value}));d.session?commercant():say("Vérifiez votre e-mail, puis connectez-vous.")}))}
-$("bc").onclick=marches;$("bv").onclick=()=>commercant();$("ba").onclick=accesAdmin;
+$("bc").onclick=async()=>{await quitterAdmin();marches()};$("bv").onclick=async()=>{await quitterAdmin();commercant()};$("ba").onclick=accesAdmin;
 let pref={theme:"auto",taille:"15px"};try{pref={...pref,...JSON.parse(localStorage.getItem("ms-pref"))}}catch(e){}
 const sombre=matchMedia("(prefers-color-scheme: dark)");
 function appliquer(){document.documentElement.dataset.theme=pref.theme==="auto"?(sombre.matches?"dark":"light"):pref.theme;document.body.style.fontSize=pref.taille}
 sombre.addEventListener("change",appliquer);appliquer();
-$("br").onclick=()=>{say("Réglages");const choix=(titre,k,opts)=>{const x=el("select");opts.forEach(([v,t])=>x.add(new Option(t,v)));x.value=pref[k];x.onchange=()=>{pref[k]=x.value;appliquer();try{localStorage.setItem("ms-pref",JSON.stringify(pref))}catch(e){}};return [el("label",titre),x]};
+$("br").onclick=async()=>{await quitterAdmin();say("Réglages");const choix=(titre,k,opts)=>{const x=el("select");opts.forEach(([v,t])=>x.add(new Option(t,v)));x.value=pref[k];x.onchange=()=>{pref[k]=x.value;appliquer();try{localStorage.setItem("ms-pref",JSON.stringify(pref))}catch(e){}};return [el("label",titre),x]};
 view.replaceChildren(card(...choix("Thème","theme",[["auto","Automatique"],["light","Clair"],["dark","Sombre"]]),...choix("Taille du texte","taille",[["15px","Normale"],["17px","Grande"],["19px","Très grande"]])))};
 Promise.all([db.from("reglages").select("*").single(),db.from("tarifs").select("*")]).then(([r,t])=>{if(r.data)R=r.data;(t.data||[]).forEach(x=>T[x.marche]=x.prix);marches()});
 </script>
