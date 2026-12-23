@@ -26,6 +26,7 @@ a{color:var(--or);display:block;margin:8px 0;font-weight:700}
 <nav><button id="bc">Acheter</button><button id="bv">Espace commerçant</button><button id="ba" hidden>Back-office</button></nav>
 <p id="info" role="status"></p>
 <div id="view"></div>
+<div class="card"><b>Assistant Mali Suguba</b><br>Une question ? Appelez ou écrivez-nous.<a href="tel:+22371612012">Appeler le +223 71 61 20 12</a><a href="https://wa.me/22371612012" target="_blank" rel="noopener">Écrire sur WhatsApp</a></div>
 </main>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script>
@@ -70,18 +71,21 @@ for(const [sid,ls] of shops){const n=check(await db.rpc("passer_commande",{p_bou
 ls.forEach(l=>cart.delete(l.p.id));out.append(wa(ls[0].b.whatsapp,"Commande n° "+n+"\n"+ls.map(l=>l.q+" × "+l.p.nom).join("\n")+"\nLivrer à "+v[2]+", "+v[3]+", "+v[4],"Envoyer la commande n° "+n+" à "+ls[0].b.nom))}
 out.append(el("p","Attendez la confirmation du prix et de la livraison avant de payer."))}),out);view.append(box)}
 
+const recu=(b,p)=>"MALI SUGUBA : REÇU N° "+p.id+"\nBoutique : "+b.nom+" ("+b.marche+")\nMontant : "+money(p.montant)+"\nPaiement : "+p.reference+"\nValidé le : "+new Date(p.valide_le).toLocaleDateString("fr-FR")+"\nAssistance : +223 71 61 20 12";
 async function paiement(b){const h=check(await db.from("paiements").select("*").eq("boutique_id",b.id).order("id",{ascending:false}).limit(3));
 const c=el("div","",{className:"card"});c.append(el("h3","Payer ma boutique : "+money(R.prix)+" / mois"));
 const r=field("Référence de la transaction"),op=el("select");["Orange Money","Wave"].forEach(x=>op.add(new Option(x)));
+c.append(el("p","Mali Suguba est le grand marché en ligne du Mali. Votre abonnement vous donne 30 jours de boutique avec 25 cases produits."),el("p","Le numéro ci-dessous est le numéro officiel de Mali Suguba pour les abonnements. Après vérification de l’argent reçu, votre boutique est activée et votre reçu apparaît ici."),el("p","Ne communiquez jamais votre code secret. Nous ne vous le demanderons jamais."));
 c.append(el("p","1. Payez par Orange Money ou Wave : scannez un QR code ou envoyez au numéro +223 71 61 20 12."));
 const g=el("div","",{className:"grid"});for(const [t,src] of [["Orange Money marchand",QR_OM],["Wave",QR_WAVE]]){const d=el("div");d.append(el("b",t),el("img","",{src,alt:"QR code "+t,style:"object-fit:contain"}));g.append(d)}
 c.append(g,el("p","2. Saisissez la référence reçue."),form("J’ai payé",[op,r],async()=>{check(await db.from("paiements").insert({boutique_id:b.id,reference:op.value+" : "+r.value.trim()}));commercant()}),wa("22371612012","Paiement envoyé pour la boutique n° "+b.id+" "+b.nom,"Prévenir Mali Suguba"));
-c.append(...h.map(p=>el("div","Référence "+p.reference+" : "+p.statut)));view.append(c)}
+for(const p of h){const d=el("div","",{className:"card"});d.append(el("div","Référence "+p.reference+" : "+p.statut));
+if(p.valide_le){const t=recu(b,p);d.append(el("b","Reçu de paiement"),el("div",t,{style:"white-space:pre-line"}),btn("Partager ou copier le reçu",async()=>{try{if(navigator.share)await navigator.share({text:t});else{await navigator.clipboard.writeText(t);say("Reçu copié")}}catch(e){}}))}c.append(d)}view.append(c)}
 async function admin(){say("Back-office");const [bs,ps]=await Promise.all([db.from("boutiques").select("*").order("id",{ascending:false}),db.from("paiements").select("*").eq("statut","en attente").order("id")]).then(x=>x.map(check));
 const i=[["code_marchand","Code marchand"],["whatsapp","Votre WhatsApp (223…)"],["prix","Prix mensuel"],["annonce","Annonce sur l’accueil"]].map(([k,t])=>{const x=el("input","",{placeholder:t,value:R[k]});x.dataset.k=k;return x});
 view.replaceChildren(el("h3","Réglages"),...i.flatMap(x=>[el("label",x.placeholder),x]));
 view.append(form("Enregistrer les réglages",[],async()=>{const o=Object.fromEntries(i.map(x=>[x.dataset.k,x.value.trim()]));o.whatsapp=digits(o.whatsapp);o.prix=+o.prix;R=check(await db.from("reglages").update(o).eq("id",1).select().single());say("Réglages enregistrés")}),el("h3","Paiements à vérifier : "+ps.length));
-for(const p of ps){const c=el("div","",{className:"card"});c.append(el("p",(bs.find(b=>b.id===p.boutique_id)||{}).nom+" · référence "+p.reference),btn("Argent reçu : activer 30 jours",async()=>{check(await db.rpc("admin_valider",{p_paiement:p.id}));admin()}));view.append(c)}
+for(const p of ps){const c=el("div","",{className:"card"});c.append(el("p",(bs.find(b=>b.id===p.boutique_id)||{}).nom+" · référence "+p.reference),btn("Argent reçu : activer 30 jours",async()=>{check(await db.rpc("admin_valider",{p_paiement:p.id}));const x=check(await db.from("paiements").select("*").eq("id",p.id).single()),shop=bs.find(b=>b.id===p.boutique_id);c.replaceChildren(el("p","Boutique activée."),wa(shop.whatsapp,recu(shop,x),"Envoyer le reçu sur WhatsApp"),btn("Continuer",admin))}));view.append(c)}
 view.append(el("h3","Boutiques : "+bs.length));
 for(const b of bs){const c=el("div","",{className:"card"});c.append(el("div",b.nom+" · "+b.marche+" · "+b.whatsapp+" · "+(b.validee?"active jusqu’au "+b.abonne_jusqu:"inactive")));if(b.validee)c.append(btn("Suspendre",async()=>{check(await db.rpc("admin_suspendre",{p_boutique:b.id}));admin()}));view.append(c)}}
 async function commercant(){const {data:{session}}=await db.auth.getSession();if(!session)return connexion();
