@@ -47,7 +47,8 @@ function check(r){if(r.error){say("Erreur : "+r.error.message);throw r.error}ret
 function form(label,fields,fn){const f=el("form"),b=el("button",label);f.append(...fields,b);f.onsubmit=async e=>{e.preventDefault();b.disabled=true;say("");try{await fn()}finally{b.disabled=false}};return f}
 
 function marches(){say("Choisissez un marché");const g=el("div","",{className:"grid"});g.append(...MARCHES.map(m=>btn(m,()=>boutiques(m))));view.replaceChildren(el("p",R.annonce),g);panier()}
-async function boutiques(m){const list=check(await db.from("boutiques").select("*").eq("marche",m).eq("validee",true).gte("abonne_jusqu",new Date().toISOString().slice(0,10)));say(m+(list.length?"":" : pas encore de boutique"));view.replaceChildren(...list.map(b=>btn(b.nom,()=>m==="PHARMACIE"?demande(b):produits(b))));view.append(el("p"),btn("← Marchés",marches));panier()}
+async function boutiques(m){const list=check(await db.from("boutiques").select("*").eq("marche",m).eq("validee",true).gte("abonne_jusqu",new Date().toISOString().slice(0,10)));say(m+(list.length?"":" : pas encore de boutique"));view.replaceChildren(...list.map(b=>btn(b.nom,()=>m==="PHARMACIE"?demande(b):produits(b))));if(m!=="PHARMACIE"&&list.length)recherche(list);
+view.append(el("p"),btn("← Marchés",marches));panier()}
 async function photo(file){const img=await createImageBitmap(file),k=Math.min(1,1200/Math.max(img.width,img.height)),c=el("canvas","",{width:img.width*k,height:img.height*k});c.getContext("2d").drawImage(img,0,0,c.width,c.height);return new Promise(r=>c.toBlob(r,"image/jpeg",.8))}
 function demande(b){say(b.nom+" : le pharmacien décide si le médicament peut être délivré");
 const n=field("Votre nom"),t=field("Votre téléphone","tel"),m=field("Nom du médicament (sans ordonnance)"),o=field("Ordonnance","file");m.required=o.required=false;o.accept="image/*";
@@ -59,6 +60,11 @@ async function demandes(b){const list=check(await db.from("demandes").select("*"
 view.append(el("h3","Demandes reçues"),btn("Actualiser",commercant));
 for(const d of list){const c=el("div","",{className:"card"});c.append(el("b",d.client_nom+" · "+d.client_tel),el("div",d.medicament||"Voir l’ordonnance"));
 if(d.ordonnance)c.append(btn("Ouvrir l’ordonnance",async()=>{const u=check(await db.storage.from("ordonnances").createSignedUrl(d.ordonnance,300)).signedUrl;c.append(el("a","Afficher la photo",{href:u,target:"_blank",rel:"noopener"}))}));c.append(d.paye?el("b","Paiement vérifié : vous pouvez remettre le produit"):btn("J’ai vérifié l’argent reçu",async()=>{check(await db.from("demandes").update({paye:true}).eq("id",d.id));commercant()}));view.append(c)}}
+function recherche(shops){const q=el("input","",{type:"search",placeholder:"Chercher un article…"}),res=el("div");let n=0;
+const f=form("Rechercher",[q],async()=>{const t=q.value.trim(),k=++n;if(!t)return res.replaceChildren();
+const l=check(await db.from("produits").select("*").in("boutique_id",shops.map(x=>x.id)).eq("actif",true).ilike("nom","%"+t+"%").limit(40)).filter(p=>!p.expiration||p.expiration>=today());if(k!==n)return;
+res.replaceChildren(...(l.length?l.map(p=>{const sh=shops.find(x=>x.id===p.boutique_id),c=card();if(p.photo_url)c.append(el("img","",{src:p.photo_url,alt:p.nom,loading:"lazy",style:"max-width:140px"}));c.append(el("b",p.nom),el("div",money(p.prix)+(p.stock?"":" · Épuisé")),btn("Voir chez "+sh.nom,()=>produits(sh)));return c}):[el("p","Aucun article trouvé dans ce marché.")]))});
+view.prepend(f,res)}
 async function produits(b){const list=check(await db.from("produits").select("*").eq("boutique_id",b.id).eq("actif",true));say(b.nom);const g=el("div","",{className:"grid"});
 for(const p of list){const c=el("div","",{className:"card"});if(p.photo_url)c.append(el("img","",{src:p.photo_url,alt:p.nom,loading:"lazy"}));if(p.expiration&&p.expiration<today())continue;c.append(el("b",p.nom),el("div",money(p.prix)),el("div",p.description||""),el("div",p.expiration?"Expire le "+jour(p.expiration):""),el("div",p.stock?"Stock : "+p.stock:"Épuisé"));
 if(p.stock)c.append(btn("Ajouter",()=>{const l=cart.get(p.id)||{p,b,q:0};if(l.q<Math.min(p.stock,100))l.q++;cart.set(p.id,l);produits(b)}));g.append(c)}
