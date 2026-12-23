@@ -134,7 +134,16 @@ const sombre=matchMedia("(prefers-color-scheme: dark)");
 function appliquer(){document.documentElement.dataset.theme=pref.theme==="auto"?(sombre.matches?"dark":"light"):pref.theme;document.body.style.fontSize=pref.taille}
 sombre.addEventListener("change",appliquer);appliquer();
 $("br").onclick=async()=>{await quitterAdmin();say("Réglages");const choix=(titre,k,opts)=>{const x=el("select");opts.forEach(([v,t])=>x.add(new Option(t,v)));x.value=pref[k];x.onchange=()=>{pref[k]=x.value;appliquer();try{localStorage.setItem("ms-pref",JSON.stringify(pref))}catch(e){}};return [el("label",titre),x]};
-view.replaceChildren(card(...choix("Thème","theme",[["auto","Automatique"],["light","Clair"],["dark","Sombre"]]),...choix("Taille du texte","taille",[["15px","Normale"],["17px","Grande"],["19px","Très grande"]])))};
+view.replaceChildren(card(...choix("Thème","theme",[["auto","Automatique"],["light","Clair"],["dark","Sombre"]]),...choix("Taille du texte","taille",[["15px","Normale"],["17px","Grande"],["19px","Très grande"]])));
+const {data:{session}}=await db.auth.getSession();if(!session)return;
+const c=field("Tapez SUPPRIMER pour confirmer");
+view.append(card(el("b","Supprimer définitivement mon compte"),el("p","Votre boutique, vos produits, commandes et reçus seront effacés. C’est irréversible et aucun remboursement n’est automatique. Gardez une copie de vos reçus avant."),form("Supprimer mon compte",[c],async()=>{
+if(c.value.trim()!=="SUPPRIMER")return say("Écrivez SUPPRIMER en majuscules.");
+if(check(await db.rpc("est_admin")))return say("Un compte administrateur ne peut pas être supprimé ici.");
+const b=check(await db.from("boutiques").select("id").eq("proprietaire",session.user.id).maybeSingle());
+const vider=async(seau,dossier)=>{for(let i=0;i<20;i++){const l=check(await db.storage.from(seau).list(dossier));if(!l.length)return;if(!check(await db.storage.from(seau).remove(l.map(f=>dossier+"/"+f.name))).length)return}};
+await vider("photos",session.user.id);if(b)await vider("ordonnances",String(b.id));
+check(await db.rpc("supprimer_mon_compte"));await db.auth.signOut({scope:"local"});view.replaceChildren();say("Votre compte a été supprimé.")})))};
 Promise.all([db.from("reglages").select("*").single(),db.from("tarifs").select("*")]).then(([r,t])=>{if(r.data)R=r.data;(t.data||[]).forEach(x=>T[x.marche]=x.prix);marches()});
 </script>
 </body>
