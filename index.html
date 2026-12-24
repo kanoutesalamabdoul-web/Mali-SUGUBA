@@ -26,7 +26,7 @@ input,select{color:var(--fg)}
 <body>
 <header style="position:relative;padding:14px 68px;text-align:center"><button id="br" aria-label="Réglages" style="position:absolute;left:12px;top:14px">⚙️</button><button id="ba" aria-label="Administrateur" style="position:absolute;right:12px;top:14px">👤⚙️</button><h1>Mali Suguba</h1>Le grand marché du Mali</header>
 <main>
-<nav><button id="bc">Acheter</button><button id="bv">Espace commerçant</button></nav>
+<nav><button id="bc">🛍️ Acheter</button><button id="bv">🏪 Espace commerçant</button><button id="mc">📦 Mes commandes</button><button id="mf">🧾 Factures</button></nav>
 <p id="info" role="status"></p>
 <div id="view"></div>
 <div class="card"><b>Assistant Mali Suguba</b><br>Une question ? Appelez ou écrivez-nous.<a href="tel:+22371612012">Appeler le +223 71 61 20 12</a><a href="https://wa.me/22371612012" target="_blank" rel="noopener">Écrire sur WhatsApp</a></div>
@@ -50,7 +50,7 @@ function check(r){if(r.error){say("Erreur : "+r.error.message);throw r.error}ret
 function form(label,fields,fn){const f=el("form"),b=el("button",label);f.append(...fields,b);f.onsubmit=async e=>{e.preventDefault();b.disabled=true;say("");try{await fn()}finally{b.disabled=false}};return f}
 
 function marches(){say("Choisissez un marché");const g=el("div","",{className:"grid"});g.append(...MARCHES.map(m=>btn(m,()=>boutiques(m))));view.replaceChildren(el("p",R.annonce),g);panier()}
-async function boutiques(m){const list=check(await db.from("boutiques").select("*").eq("marche",m).eq("validee",true).gte("abonne_jusqu",new Date().toISOString().slice(0,10)));say(m+(list.length?"":" : pas encore de boutique"));view.replaceChildren(...list.map(b=>btn(b.nom,()=>m==="PHARMACIE"?demande(b):produits(b))));if(m!=="PHARMACIE"&&list.length)recherche(list);
+async function boutiques(m){const list=check(await db.from("boutiques").select("*").eq("marche",m).eq("validee",true).gte("abonne_jusqu",new Date().toISOString().slice(0,10)));say(m+(list.length?"":" : pas encore de boutique"));const av=list.length?check(await db.from("avis").select("boutique_id,note").in("boutique_id",list.map(b=>b.id))):[];view.replaceChildren(...list.map(b=>card(btn("🏪 "+b.nom,()=>m==="PHARMACIE"?demande(b):produits(b)),el("div",m==="PHARMACIE"?"":moyenne(av.filter(a=>a.boutique_id===b.id))))));if(m!=="PHARMACIE"&&list.length)recherche(list);
 view.append(el("p"),btn("← Marchés",marches));panier()}
 async function photo(file){const img=await createImageBitmap(file),k=Math.min(1,1200/Math.max(img.width,img.height)),c=el("canvas","",{width:img.width*k,height:img.height*k});c.getContext("2d").drawImage(img,0,0,c.width,c.height);return new Promise(r=>c.toBlob(r,"image/jpeg",.8))}
 function demande(b){say(b.nom+" : le pharmacien décide si le médicament peut être délivré");
@@ -68,18 +68,29 @@ const f=form("Rechercher",[q],async()=>{const t=q.value.trim(),k=++n;if(!t)retur
 const l=check(await db.from("produits").select("*").in("boutique_id",shops.map(x=>x.id)).eq("actif",true).ilike("nom","%"+t+"%").limit(40)).filter(p=>!p.expiration||p.expiration>=today());if(k!==n)return;
 res.replaceChildren(...(l.length?l.map(p=>{const sh=shops.find(x=>x.id===p.boutique_id),c=card();if(p.photo_url)c.append(el("img","",{src:p.photo_url,alt:p.nom,loading:"lazy",style:"max-width:140px"}));c.append(el("b",p.nom),el("div",money(p.prix)+(p.stock?"":" · Épuisé")),btn("Voir chez "+sh.nom,()=>produits(sh)));return c}):[el("p","Aucun article trouvé dans ce marché.")]))});
 view.prepend(f,res)}
+const jetons=()=>{try{return JSON.parse(localStorage.getItem("ms-cmd"))||[]}catch(e){return []}};
+const etoiles=n=>"★".repeat(Math.round(n))+"☆".repeat(5-Math.round(n));
+const moyenne=l=>l.length?etoiles(l.reduce((t,a)=>t+a.note,0)/l.length)+" ("+l.length+" avis)":"Pas encore d’avis";
+async function suivi(factures){await quitterAdmin();say(factures?"Mes factures":"Mes commandes");const j=jetons();
+const l=(j.length?check(await db.rpc("mes_commandes",{p_jetons:j})):[]).filter(o=>!!o.recue_le===factures);
+view.replaceChildren(...l.map(o=>{const detail=o.lignes.map(x=>x.q+" × "+x.nom+(x.choix?" ["+x.choix+"]":"")+" : "+money(x.q*x.prix)).join("\n");
+const t=(factures?"MALI SUGUBA : FACTURE N° ":"COMMANDE N° ")+o.id+"\nBoutique : "+o.boutique+" ("+o.tel+")\nDate : "+jour(o.cree_le)+(factures?"\nReçue le : "+jour(o.recue_le):"")+"\n"+detail+"\nTotal hors livraison : "+money(o.total);
+const c=card(el("div",t,{style:"white-space:pre-line"}));
+if(!factures)c.append(btn("✔ J’ai reçu : valider la commande",async()=>{if(c.dataset.ok){check(await db.rpc("valider_reception",{p_jeton:o.jeton}));suivi(true)}else{c.dataset.ok=1;say("Touchez encore pour confirmer que le colis est bien arrivé.")}}));
+else{c.append(partager(t));if(o.note)c.append(el("div","Votre avis : "+etoiles(o.note)));else{const n=el("select"),a=el("input","",{placeholder:"Votre avis sur la boutique",maxLength:300});[5,4,3,2,1].forEach(v=>n.add(new Option(etoiles(v),v)));c.append(form("Publier mon avis",[n,a],async()=>{check(await db.rpc("noter",{p_jeton:o.jeton,p_note:+n.value,p_texte:a.value.trim()}));suivi(true)}))}}
+return c}));if(!l.length)view.append(el("p",factures?"Aucune facture pour l’instant.":"Aucune commande en cours."))}
 async function produits(b){const list=check(await db.from("produits").select("*").eq("boutique_id",b.id).eq("actif",true));say(b.nom);const g=el("div","",{className:"grid"});
 for(const p of list){const c=el("div","",{className:"card"});if(p.photo_url)c.append(el("img","",{src:p.photo_url,alt:p.nom,loading:"lazy"}));if(p.expiration&&p.expiration<today())continue;c.append(el("b",p.nom),el("div",money(p.prix)),el("div",p.description||""),el("div",p.expiration?"Expire le "+jour(p.expiration):""),el("div",p.stock?"Stock : "+p.stock:"Épuisé"));
 const sels=[["Taille / pointure",p.tailles],["Couleur",p.couleurs]].filter(x=>x[1]).map(([t,v])=>{const x=el("select");x.add(new Option(t+" ?",""));v.split(",").map(y=>y.trim()).filter(Boolean).forEach(y=>x.add(new Option(y)));x.dataset.t=t;return x});
 if(p.stock)c.append(...sels,btn("Ajouter",()=>{if(sels.some(x=>!x.value))return say("Choisissez la taille et la couleur proposées pour cet article.");const choix=sels.map(x=>x.dataset.t+" : "+x.value).join(", "),k=p.id+"|"+choix,l=cart.get(k)||{k,p,b,choix,q:0};const pris=[...cart.values()].filter(y=>y.p.id===p.id).reduce((n,y)=>n+y.q,0);if(pris<Math.min(p.stock,100))l.q++;if(l.q)cart.set(k,l);produits(b)}));g.append(c)}
-view.replaceChildren(g,btn("← Boutiques",()=>boutiques(b.marche)));panier()}
+const av=check(await db.from("avis").select("*").eq("boutique_id",b.id).order("id",{ascending:false}).limit(20));view.replaceChildren(g,btn("← Boutiques",()=>boutiques(b.marche)),card(el("b","Avis clients · "+moyenne(av)),...av.map(a=>el("div",etoiles(a.note)+" "+(a.texte||"")))));panier()}
 function panier(){if(!cart.size)return;const box=el("div","",{className:"card"});box.append(el("h3","Votre panier"));
 for(const [id,l] of cart)box.append(el("div",l.q+" × "+l.p.nom+(l.choix?" ["+l.choix+"]":"")+" ("+l.b.nom+") : "+money(l.q*l.p.prix)),btn("Retirer",()=>{cart.delete(id);box.remove();panier()}));
 const f=[field("Votre nom"),field("Votre téléphone","tel"),field("Personne à livrer"),field("Son téléphone","tel"),field("Ville, quartier, repère")];
 const out=el("div");
 box.append(form("Commander",f,async()=>{const v=f.map(i=>i.value),shops=new Map();for(const l of cart.values())shops.set(l.b.id,[...(shops.get(l.b.id)||[]),l]);
-for(const [sid,ls] of shops){const n=check(await db.rpc("passer_commande",{p_boutique:sid,p_client_nom:v[0],p_client_tel:v[1],p_dest_nom:v[2],p_dest_tel:v[3],p_adresse:v[4],p_articles:ls.map(l=>({produit:l.p.id,quantite:l.q,choix:l.choix}))}));
-ls.forEach(l=>cart.delete(l.k));out.append(wa(ls[0].b.whatsapp,"Commande n° "+n+"\n"+ls.map(l=>l.q+" × "+l.p.nom+(l.choix?" ["+l.choix+"]":"")).join("\n")+"\nLivrer à "+v[2]+", "+v[3]+", "+v[4],"Envoyer la commande n° "+n+" à "+ls[0].b.nom))}
+for(const [sid,ls] of shops){const n=check(await db.rpc("commander",{p_boutique:sid,p_client_nom:v[0],p_client_tel:v[1],p_dest_nom:v[2],p_dest_tel:v[3],p_adresse:v[4],p_articles:ls.map(l=>({produit:l.p.id,quantite:l.q,choix:l.choix}))}));
+try{localStorage.setItem("ms-cmd",JSON.stringify([...jetons(),n.jeton].slice(-100)))}catch(e){};ls.forEach(l=>cart.delete(l.k));out.append(wa(ls[0].b.whatsapp,"Commande n° "+n.id+"\n"+ls.map(l=>l.q+" × "+l.p.nom+(l.choix?" ["+l.choix+"]":"")).join("\n")+"\nLivrer à "+v[2]+", "+v[3]+", "+v[4],"Envoyer la commande n° "+n.id+" à "+ls[0].b.nom))}
 out.append(el("p","Attendez la confirmation du prix et de la livraison avant de payer."))}),out);view.append(box)}
 
 const today=()=>new Date().toISOString().slice(0,10);
@@ -111,6 +122,7 @@ if(t==="Demandes")for(const b of vide(bs.filter(b=>!b.abonne_jusqu)))view.append
 if(t==="Paiements")for(const p of vide(ps.filter(p=>p.statut==="en attente")))view.append(card(el("b",shop(p).nom+" · "+money(prix(shop(p).marche))),el("div",p.reference),...(p.preuve?[btn("Voir la preuve",async e=>{const u=check(await db.storage.from("preuves").createSignedUrl(p.preuve,300)).signedUrl;view.prepend(card(el("img","",{src:u,alt:"Preuve de "+shop(p).nom,style:"aspect-ratio:auto;height:auto"})));scrollTo(0,0)})]:[]),btn("Argent reçu : activer 30 jours",async()=>{check(await db.rpc("admin_valider",{p_paiement:p.id}));admin("Reçus")})));
 if(t==="Reçus")for(const p of vide(ps.filter(p=>p.valide_le).sort((a,b)=>b.valide_le.localeCompare(a.valide_le))))view.append(card(el("div",recu(shop(p),p),{style:"white-space:pre-line"}),wa(shop(p).whatsapp,recu(shop(p),p),"Envoyer sur WhatsApp")));
 if(t==="Boutiques")for(const b of vide(bs.filter(b=>b.abonne_jusqu)))view.append(card(el("b",b.nom+" · "+b.marche),el("div",(b.validee&&b.abonne_jusqu>=today()?"Active":"Inactive")+" · fin le "+jour(b.abonne_jusqu)),...(b.validee?[btn("Suspendre",async()=>{check(await db.rpc("admin_suspendre",{p_boutique:b.id}));admin()})]:[])));
+if(t==="Boutiques"){const av=check(await db.from("avis").select("*").order("id",{ascending:false}).limit(100));view.append(el("h3","Avis clients"),...av.map(a=>card(el("div",(bs.find(b=>b.id===a.boutique_id)||{}).nom+" · "+etoiles(a.note)),el("div",a.texte||""),btn("Supprimer cet avis",async()=>{check(await db.from("avis").delete().eq("id",a.id));admin()}))))}
 if(t==="Tarifs"){const i=MARCHES.map(m=>[m,el("input","",{type:"number",min:0,value:prix(m)})]),w=el("input","",{value:R.annonce,placeholder:"Annonce ou promotion"});
 view.append(form("Enregistrer",[...i.flatMap(([m,x])=>[el("label",m),x]),el("label","Annonce sur l’accueil"),w],async()=>{check(await db.from("tarifs").upsert(i.map(([marche,x])=>({marche,prix:+x.value}))));i.forEach(([m,x])=>T[m]=+x.value);R=check(await db.from("reglages").update({annonce:w.value}).eq("id",1).select().single());say("Enregistré")}))}}
 async function accesAdmin(){await db.auth.signOut();enAdmin=false;say("Accès administrateur");const m=field("E-mail","email"),p=field("Mot de passe","password");
@@ -135,7 +147,7 @@ view.append(out)}
 function connexion(){say("Connexion commerçant");const m=field("E-mail","email"),p=field("Mot de passe (6 caractères minimum)","password");p.minLength=6;
 view.replaceChildren(form("Se connecter",[m,p],async()=>{check(await db.auth.signInWithPassword({email:m.value,password:p.value}));commercant()}),
 btn("Créer mon compte",async()=>{if(!m.reportValidity()||!p.reportValidity())return;const d=check(await db.auth.signUp({email:m.value,password:p.value}));d.session?commercant():say("Vérifiez votre e-mail, puis connectez-vous.")}))}
-$("bc").onclick=async()=>{await quitterAdmin();marches()};$("bv").onclick=async()=>{await quitterAdmin();commercant()};$("ba").onclick=accesAdmin;
+$("bc").onclick=async()=>{await quitterAdmin();marches()};$("bv").onclick=async()=>{await quitterAdmin();commercant()};$("ba").onclick=accesAdmin;$("mc").onclick=()=>suivi(false);$("mf").onclick=()=>suivi(true);
 let pref={theme:"auto",taille:"15px"};try{pref={...pref,...JSON.parse(localStorage.getItem("ms-pref"))}}catch(e){}
 const sombre=matchMedia("(prefers-color-scheme: dark)");
 function appliquer(){document.documentElement.dataset.theme=pref.theme==="auto"?(sombre.matches?"dark":"light"):pref.theme;document.body.style.fontSize=pref.taille}
