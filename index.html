@@ -27,6 +27,7 @@ button:active{transform:scale(.95)}
 #tiroir{position:fixed;top:0;bottom:0;left:0;width:78%;max-width:300px;overflow:auto;padding:16px;background:var(--bg);z-index:9;transform:translateX(-105%);visibility:hidden;transition:.25s}
 #tiroir.ouvert{transform:none;visibility:visible}
 @media(prefers-reduced-motion:reduce){#tiroir{transition:none}}
+button{position:relative}button[data-n]::after{content:attr(data-n);position:absolute;top:-6px;right:-4px;min-width:22px;padding:0 5px;border-radius:11px;background:#dc2626;color:#fff;font:700 13px/22px system-ui}
 </style>
 </head>
 <body>
@@ -114,7 +115,7 @@ const today=()=>new Date().toISOString().slice(0,10);
 const prix=m=>T[m]??R.prix;
 const jour=d=>new Date(d).toLocaleDateString("fr-FR");
 const card=(...c)=>{const d=el("div","",{className:"card"});d.append(...c);return d};
-function onglets(list,actif,go){const g=el("div","",{className:"grid",style:"margin-bottom:12px"});g.append(...list.map(t=>{const b=btn(({Commandes:"📦 ",Stock:"📊 ",Ajouter:"➕ ",Compta:"💰 ",Paiement:"💳 "}[t]||"")+t,()=>go(t));if(t===actif)b.style.borderColor="var(--or)";return b}));return g}
+function onglets(list,actif,go){const g=el("div","",{className:"grid",style:"margin-bottom:12px"});g.append(...list.map(t=>{const nb=t==="Commandes"&&nouvelles;const b=btn(({Commandes:"📦 ",Stock:"📊 ",Ajouter:"➕ ",Compta:"💰 ",Paiement:"💳 "}[t]||"")+t,()=>go(t));if(nb)b.dataset.n=nb;if(t===actif)b.style.borderColor="var(--or)";return b}));return g}
 const recu=(b,p)=>"MALI SUGUBA : REÇU N° "+p.id+"\nBoutique : "+b.nom+" ("+b.marche+")\nMontant : "+money(p.montant||0)+"\nPaiement : "+p.reference+"\nValidé le : "+jour(p.valide_le)+(p.code_recu?"\nCode de confirmation : "+p.code_recu:"")+"\nAssistance : +223 71 61 20 12";
 const partager=t=>btn("Partager ou copier le reçu",async()=>{try{if(navigator.share)await navigator.share({text:t});else{await navigator.clipboard.writeText(t);say("Reçu copié")}}catch(e){}});
 const ecouter=t=>btn("🔊 Écouter",()=>{if(!window.speechSynthesis)return say("La lecture vocale n’est pas disponible sur ce téléphone.");speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t);u.lang="fr-FR";u.rate=.9;speechSynthesis.speak(u)});
@@ -153,6 +154,7 @@ view.replaceChildren(form("Envoyer ma demande",[s,info,n,w],async()=>{check(awai
 const ph=b.marche==="PHARMACIE",tabs=ph?["Commandes","Paiement"]:["Commandes","Stock","Ajouter","Compta","Paiement"];if(!tabs.includes(t))t="Commandes";onglet=t;
 const list=check(await db.from("produits").select("*").eq("boutique_id",b.id).eq("actif",true).order("id",{ascending:false}));
 say(b.nom+" · "+b.marche+" · "+(!b.abonne_jusqu?"demande en attente de validation":b.validee&&b.abonne_jusqu>=today()?"active jusqu’au "+jour(b.abonne_jusqu):"inactive : à payer"));
+if(t==="Commandes"){const r=await db.from(ph?"demandes":"commandes").select("id").eq("boutique_id",b.id).order("id",{ascending:false}).limit(1);if(r.data?.[0])try{localStorage.setItem("ms-vu-"+b.id,r.data[0].id)}catch(e){};nouvelles=0;delete $("bv").dataset.n}
 view.replaceChildren(onglets(tabs,t,commercant));
 if(t==="Paiement")await paiement(b);
 else if(t==="Commandes"){if(ph){const k=field("Votre code marchand");k.value=b.code_marchand||"";view.append(card(el("b","Code marchand visible par vos clients"),form("Enregistrer le code",[k],async()=>{check(await db.rpc("mon_code",{p_code:k.value.trim()}));await commercant();say("Code enregistré")})));await demandes(b)}else{const o=check(await db.from("commandes").select("*, lignes(quantite,choix,produits(nom))").eq("boutique_id",b.id).order("id",{ascending:false}).limit(30));view.append(...o.map(o=>card(el("b","N° "+o.id+" · "+money(o.total)+" · "+jour(o.cree_le)),...(o.lignes||[]).map(l=>el("div",l.quantite+" × "+(l.produits?.nom||"Article")+(l.choix?" ["+l.choix+"]":""))),el("div",o.destinataire_nom+", "+o.destinataire_tel+", "+o.adresse))));if(!o.length)view.append(el("p","Aucune commande."))}}
@@ -199,6 +201,18 @@ const b=check(await db.from("boutiques").select("id").eq("proprietaire",session.
 const vider=async(seau,dossier)=>{for(let i=0;i<20;i++){const l=check(await db.storage.from(seau).list(dossier));if(!l.length)return;if(!check(await db.storage.from(seau).remove(l.map(f=>dossier+"/"+f.name))).length)return}};
 await vider("photos",session.user.id);if(b){await vider("ordonnances",String(b.id));await vider("preuves",String(b.id))}
 check(await db.rpc("supprimer_mon_compte"));await db.auth.signOut({scope:"local"});tiroir(false);view.replaceChildren();say("Votre compte a été supprimé.")})))};
+let nouvelles=0,attente,occupe=false;
+const pastille=(e,n)=>{if(n)e.dataset.n=n;else delete e.dataset.n};
+async function notifs(){if(occupe||document.hidden)return;occupe=true;try{
+let c=0;for(const [f,k] of [["mes_commandes",jetons()],["mes_demandes",lire("ms-dem")]])if(k.length){const r=await db.rpc(f,{p_jetons:k});c+=(r.data||[]).filter(o=>!o.recue_le).length}pastille($("mc"),c);
+let n=0;const {data:{session}}=await db.auth.getSession();
+if(session&&!enAdmin){const {data:b}=await db.from("boutiques").select("id,marche").eq("proprietaire",session.user.id).maybeSingle();
+if(b){let vu=0;try{vu=+localStorage.getItem("ms-vu-"+b.id)||0}catch(e){}const r=await db.from(b.marche==="PHARMACIE"?"demandes":"commandes").select("id",{count:"exact",head:true}).eq("boutique_id",b.id).gt("id",vu);n=r.count||0}}
+if(n>nouvelles){bip(880);setTimeout(()=>bip(1100),150);say("🔔 Nouvelle commande reçue ("+n+")")}nouvelles=n;pastille($("bv"),n);
+const tab=[...view.querySelectorAll("button")].find(x=>x.textContent==="📦 Commandes");if(tab)pastille(tab,n)
+}catch(e){}finally{occupe=false}}
+setInterval(notifs,30000);document.addEventListener("visibilitychange",notifs);
+new MutationObserver(()=>{clearTimeout(attente);attente=setTimeout(notifs,600)}).observe(view,{childList:true});
 Promise.all([db.from("reglages").select("*").single(),db.from("tarifs").select("*")]).then(([r,t])=>{if(r.data)R=r.data;(t.data||[]).forEach(x=>T[x.marche]=x.prix);marches()});
 </script>
 </body>
