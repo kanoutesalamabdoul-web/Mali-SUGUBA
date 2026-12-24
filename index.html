@@ -38,7 +38,18 @@ button{position:relative}button[data-n]::after{content:attr(data-n);position:abs
 <div class="grid" style="margin-bottom:10px"><button id="retour" hidden>⬅️ Retour</button><button id="lire">🔊 Écouter la page</button></div><div id="view"></div>
 </main>
 <div id="voile" hidden></div><aside id="tiroir" aria-label="Réglages"><button id="fermer">✕ Fermer</button><p id="pinfo" role="status"></p><div id="panneau"></div></aside>
-<template id="aide"><div class="card"><b>Assistant Mali Suguba</b><br>Une question ? Appelez ou écrivez-nous.<a href="tel:+22371612012">Appeler le +223 71 61 20 12</a><a href="https://wa.me/22371612012" target="_blank" rel="noopener">Écrire sur WhatsApp</a></div>
+<template id="aide"><details class="card"><summary><b>Conditions d’utilisation</b></summary>
+<p>Mali Suguba met en relation clients et commerçants. Chaque boutique est responsable de ses produits, prix, stocks, livraisons et remboursements.</p>
+<p>Produits interdits, faux ou périmés : la boutique peut être suspendue. Les médicaments sont délivrés seulement sur décision d’une pharmacie autorisée.</p>
+<p>Abonnement : 1 mois d’essai après validation, puis le prix affiché pour 30 jours. Vérifiez le montant avant de payer.</p>
+<p>Les avis doivent être honnêtes et respectueux. Ils peuvent être supprimés.</p>
+<p>En cas de problème, contactez la boutique, puis l’Assistant.</p></details>
+<details class="card"><summary><b>Confidentialité</b></summary>
+<p>Responsable : Mali Suguba, +223 71 61 20 12.</p>
+<p>Données reçues : nom, téléphone, adresse de livraison, commandes, e-mail des commerçants, preuves de paiement, avis, et pour la pharmacie l’ordonnance ou le nom du médicament.</p>
+<p>Elles servent à traiter les commandes et abonnements. La boutique choisie les reçoit ; l’administrateur du site peut y accéder pour la gestion. Elles sont hébergées chez Supabase, hors du Mali possible. Nous ne les vendons pas.</p>
+<p>Ce téléphone garde vos réglages et le suivi de vos commandes.</p>
+<p>Vous pouvez demander à consulter, corriger ou effacer vos données en contactant l’Assistant (loi n° 2013-015 modifiée ; autorité : APDP).</p></details><div class="card"><b>Assistant Mali Suguba</b><br>Une question ? Appelez ou écrivez-nous.<a href="tel:+22371612012">Appeler le +223 71 61 20 12</a><a href="https://wa.me/22371612012" target="_blank" rel="noopener">Écrire sur WhatsApp</a></div>
 </template>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script>
@@ -65,7 +76,7 @@ view.append(el("p"),btn("← Marchés",marches));panier()}
 async function photo(file){const img=await createImageBitmap(file),k=Math.min(1,1200/Math.max(img.width,img.height)),c=el("canvas","",{width:img.width*k,height:img.height*k});c.getContext("2d").drawImage(img,0,0,c.width,c.height);return new Promise(r=>c.toBlob(r,"image/jpeg",.8))}
 function demande(b){say(b.nom+" : le pharmacien décide si le médicament peut être délivré");
 const n=field("Votre nom"),t=field("Votre téléphone","tel"),m=field("Nom du médicament (sans ordonnance)"),o=field("Ordonnance","file");m.required=o.required=false;o.accept="image/*";
-const out=el("div"),pay=el("div","",{className:"card"});pay.append(el("b","Paiement à la pharmacie"),el("p",b.code_marchand?"Code marchand Orange Money : "+b.code_marchand+". Attendez que la pharmacie confirme le prix avant de payer, puis envoyez-lui la confirmation. Le produit sort après vérification du paiement.":"La pharmacie vous indiquera comment payer."),wa(b.whatsapp,"Bonjour, voici la confirmation de mon paiement. Référence : ","Envoyer ma confirmation de paiement"));view.replaceChildren(pay,form("Envoyer à la pharmacie",[n,t,m,el("label","Ou photo de l’ordonnance :"),o],async()=>{if(!m.value.trim()&&!o.files[0])return say("Ajoutez le nom du médicament ou l’ordonnance.");
+const out=el("div"),pay=el("div","",{className:"card"});pay.append(el("b","Paiement à la pharmacie"),el("p",b.code_marchand?"Code marchand Orange Money : "+b.code_marchand+". Attendez que la pharmacie confirme le prix avant de payer, puis envoyez-lui la confirmation. Le produit sort après vérification du paiement.":"La pharmacie vous indiquera comment payer."),wa(b.whatsapp,"Bonjour, voici la confirmation de mon paiement. Référence : ","Envoyer ma confirmation de paiement"));view.replaceChildren(pay,el("p","En envoyant, vous acceptez que la pharmacie traite ces informations de santé (voir Confidentialité dans ⚙️)."),form("Envoyer à la pharmacie",[n,t,m,el("label","Ou photo de l’ordonnance :"),o],async()=>{if(!m.value.trim()&&!o.files[0])return say("Ajoutez le nom du médicament ou l’ordonnance.");
 let path=null;if(o.files[0]){path=b.id+"/"+crypto.randomUUID()+".jpg";check(await db.storage.from("ordonnances").upload(path,await photo(o.files[0]),{contentType:"image/jpeg"}))}
 const jeton=crypto.randomUUID();check(await db.from("demandes").insert({jeton,boutique_id:b.id,client_nom:n.value,client_tel:t.value,medicament:m.value.trim()||null,ordonnance:path}));
 try{localStorage.setItem("ms-dem",JSON.stringify([...lire("ms-dem"),jeton].slice(-100)))}catch(e){};say("Demande enregistrée. Suivez-la dans Mes commandes.");out.replaceChildren(wa(b.whatsapp,"Nouvelle demande sur Mali Suguba. Consultez votre espace pharmacie.","Prévenir la pharmacie sur WhatsApp"))}),out,btn("← Pharmacies",()=>boutiques("PHARMACIE")))}
@@ -108,7 +119,7 @@ function panier(){if(!cart.size)return;const box=el("div","",{className:"card"})
 for(const [id,l] of cart)box.append(el("div",l.q+" × "+l.p.nom+(l.choix?" ["+l.choix+"]":"")+" ("+l.b.nom+") : "+money(l.q*l.p.prix)),btn("Retirer",()=>{cart.delete(id);box.remove();panier()}));
 const f=[field("Votre nom"),field("Votre téléphone","tel"),field("Personne à livrer"),field("Son téléphone","tel"),field("Ville, quartier, repère")];
 const out=el("div");
-box.append(form("Commander",f,async()=>{const v=f.map(i=>i.value),shops=new Map();for(const l of cart.values())shops.set(l.b.id,[...(shops.get(l.b.id)||[]),l]);
+box.append(el("small","En commandant, vous acceptez les conditions et la confidentialité (⚙️ Réglages)."),form("Commander",f,async()=>{const v=f.map(i=>i.value),shops=new Map();for(const l of cart.values())shops.set(l.b.id,[...(shops.get(l.b.id)||[]),l]);
 for(const [sid,ls] of shops){const n=check(await db.rpc("commander",{p_boutique:sid,p_client_nom:v[0],p_client_tel:v[1],p_dest_nom:v[2],p_dest_tel:v[3],p_adresse:v[4],p_articles:ls.map(l=>({produit:l.p.id,quantite:l.q,choix:l.choix}))}));
 try{localStorage.setItem("ms-cmd",JSON.stringify([...jetons(),n.jeton].slice(-100)))}catch(e){};ls.forEach(l=>cart.delete(l.k));out.append(wa(ls[0].b.whatsapp,"Commande n° "+n.id+"\n"+ls.map(l=>l.q+" × "+l.p.nom+(l.choix?" ["+l.choix+"]":"")).join("\n")+"\nLivrer à "+v[2]+", "+v[3]+", "+v[4],"Envoyer la commande n° "+n.id+" à "+ls[0].b.nom))}
 out.append(el("p","Attendez la confirmation du prix et de la livraison avant de payer."))}),out);view.append(box)}
@@ -156,7 +167,7 @@ let onglet="Commandes";
 async function commercant(t=onglet){const {data:{session}}=await db.auth.getSession();if(!session)return connexion();
 const b=check(await db.from("boutiques").select("*").eq("proprietaire",session.user.id).maybeSingle());const out=btn("Se déconnecter",async()=>{await db.auth.signOut();connexion()});
 if(!b){const n=field("Nom de la boutique"),w=field("WhatsApp avec indicatif (223…)","tel"),s=el("select"),info=el("p");MARCHES.forEach(m=>s.add(new Option(m)));s.onchange=()=>info.textContent="1er mois gratuit, puis "+money(prix(s.value))+" par mois. 25 produits.";s.onchange();say("Créez votre boutique");
-view.replaceChildren(form("Envoyer ma demande",[s,info,n,w],async()=>{check(await db.from("boutiques").insert({nom:n.value,whatsapp:digits(w.value),marche:s.value}));commercant()}),out);return}
+view.replaceChildren(form("Envoyer ma demande",[s,info,n,w,el("small","En envoyant, vous acceptez les conditions et la confidentialité (⚙️ Réglages).")],async()=>{check(await db.from("boutiques").insert({nom:n.value,whatsapp:digits(w.value),marche:s.value}));commercant()}),out);return}
 const ph=b.marche==="PHARMACIE",tabs=ph?["Commandes","Paiement"]:["Commandes","Stock","Ajouter","Compta","Paiement"];if(!tabs.includes(t))t="Commandes";onglet=t;
 const list=check(await db.from("produits").select("*").eq("boutique_id",b.id).eq("actif",true).order("id",{ascending:false}));
 say(b.nom+" · "+b.marche+" · "+(!b.abonne_jusqu?"demande en attente de validation":b.validee&&b.abonne_jusqu>=today()?"active jusqu’au "+jour(b.abonne_jusqu):"inactive : à payer"));
