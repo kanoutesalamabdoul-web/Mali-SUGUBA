@@ -87,13 +87,19 @@ const prix=m=>T[m]??R.prix;
 const jour=d=>new Date(d).toLocaleDateString("fr-FR");
 const card=(...c)=>{const d=el("div","",{className:"card"});d.append(...c);return d};
 function onglets(list,actif,go){const g=el("div","",{className:"grid",style:"margin-bottom:12px"});g.append(...list.map(t=>{const b=btn(t,()=>go(t));if(t===actif)b.style.borderColor="var(--or)";return b}));return g}
-const recu=(b,p)=>"MALI SUGUBA : REÇU N° "+p.id+"\nBoutique : "+b.nom+" ("+b.marche+")\nMontant : "+money(p.montant||0)+"\nPaiement : "+p.reference+"\nValidé le : "+jour(p.valide_le)+"\nAssistance : +223 71 61 20 12";
+const recu=(b,p)=>"MALI SUGUBA : REÇU N° "+p.id+"\nBoutique : "+b.nom+" ("+b.marche+")\nMontant : "+money(p.montant||0)+"\nPaiement : "+p.reference+"\nValidé le : "+jour(p.valide_le)+(p.code_recu?"\nCode de confirmation : "+p.code_recu:"")+"\nAssistance : +223 71 61 20 12";
 const partager=t=>btn("Partager ou copier le reçu",async()=>{try{if(navigator.share)await navigator.share({text:t});else{await navigator.clipboard.writeText(t);say("Reçu copié")}}catch(e){}});
 async function paiement(b){const h=check(await db.from("paiements").select("*").eq("boutique_id",b.id).order("id",{ascending:false}));
-const code="MS-"+b.id+"-"+Math.random().toString(36).slice(2,6).toUpperCase(),op=el("select");["Orange Money","Wave"].forEach(x=>op.add(new Option(x)));
+const active=b.validee&&b.abonne_jusqu>=today(),ok=h.filter(p=>p.valide_le),attente=h.find(p=>p.statut==="en attente");
+const bloc=p=>card(el("div",recu(b,p),{style:"white-space:pre-line"}),partager(recu(b,p)));
+if(active){view.append(card(el("h3","Réabonnement · Boutique n° "+b.id+" · "+b.nom),el("b","✔ Boutique confirmée",{style:"color:#16a34a"}),el("div","Active jusqu’au "+jour(b.abonne_jusqu))));view.append(el("h3","Reçu en cours"),ok[0]?bloc(ok[0]):card(el("div","Mois d’essai gratuit : aucun paiement.")))}
+const zone=el("div");
+if(attente)zone.append(card(el("b","Paiement en cours de vérification"),el("div",attente.reference)));
+else{const op=el("select"),f=field("Capture","file");f.accept="image/*";["Orange Money","Wave"].forEach(x=>op.add(new Option(x)));
 const g=el("div","",{className:"grid"});for(const [t,src] of [["Orange Money",QR_OM],["Wave",QR_WAVE]])g.append(card(el("b",t),el("img","",{src,alt:"QR "+t,style:"object-fit:contain"})));
-view.append(card(el("h3","Abonnement : "+money(prix(b.marche))+" / 30 jours"),el("p","Le premier mois d’essai est gratuit, après validation de votre boutique. Payez uniquement au numéro officiel de Mali Suguba : +223 71 61 20 12. Ne communiquez jamais votre code secret."),g,form("J’ai payé",[op],async()=>{if(h.some(p=>p.statut==="en attente"))return say("Un paiement est déjà en cours de vérification.");check(await db.from("paiements").insert({boutique_id:b.id,reference:op.value+" · "+code}));await commercant("Paiement");say("Envoyé. Code de suivi : "+code)}),wa("22371612012","Paiement boutique n° "+b.id+" "+b.nom,"Envoyer ma preuve de paiement")),
-...h.map(p=>p.valide_le?card(el("div",recu(b,p),{style:"white-space:pre-line"}),partager(recu(b,p))):card(el("div",p.reference+" : "+p.statut))))}
+zone.append(card(el("b",money(prix(b.marche))+" / 30 jours"),el("p","Payez au numéro officiel +223 71 61 20 12, puis joignez la capture du paiement ou le reçu Max it. Ne communiquez jamais votre code secret."),g,form("Envoyer ma preuve de paiement",[op,el("label","Capture du paiement ou du reçu"),f],async()=>{const path=b.id+"/"+Date.now()+".jpg";check(await db.storage.from("preuves").upload(path,await photo(f.files[0]),{contentType:"image/jpeg"}));check(await db.from("paiements").insert({boutique_id:b.id,reference:op.value+" · MS-"+b.id+"-"+Date.now().toString(36).slice(-4).toUpperCase(),preuve:path}));await commercant("Paiement");say("Preuve envoyée. Votre reçu apparaîtra après vérification.")})))}
+if(active&&!attente){const d=el("details");d.append(el("summary","Renouveler mon abonnement",{style:"font-weight:700;padding:10px 0"}),zone);view.append(d)}else view.append(zone);
+const hist=el("details");hist.append(el("summary","Tous mes reçus ("+ok.length+")",{style:"font-weight:700;padding:10px 0"}),...ok.map(bloc));view.append(hist)}
 let ongletAdmin="Demandes",enAdmin=false;
 async function quitterAdmin(){if(enAdmin){enAdmin=false;await db.auth.signOut()}}
 document.addEventListener("visibilitychange",()=>{if(document.hidden&&enAdmin)quitterAdmin().then(marches)});
@@ -102,7 +108,7 @@ const [bs,ps]=(await Promise.all([db.from("boutiques").select("*").order("id",{a
 view.replaceChildren(onglets(["Demandes","Paiements","Reçus","Boutiques","Tarifs"],t,admin));
 const shop=p=>bs.find(b=>b.id===p.boutique_id)||{},vide=l=>{if(!l.length)view.append(el("p","Rien à afficher."));return l};
 if(t==="Demandes")for(const b of vide(bs.filter(b=>!b.abonne_jusqu)))view.append(card(el("b",b.nom+" · "+b.marche),el("div",b.whatsapp),btn("Valider : 1 mois d’essai gratuit",async()=>{check(await db.rpc("admin_essai",{p_boutique:b.id}));admin()})));
-if(t==="Paiements")for(const p of vide(ps.filter(p=>p.statut==="en attente")))view.append(card(el("b",shop(p).nom+" · "+money(prix(shop(p).marche))),el("div",p.reference),btn("Argent reçu : activer 30 jours",async()=>{check(await db.rpc("admin_valider",{p_paiement:p.id}));admin()})));
+if(t==="Paiements")for(const p of vide(ps.filter(p=>p.statut==="en attente")))view.append(card(el("b",shop(p).nom+" · "+money(prix(shop(p).marche))),el("div",p.reference),...(p.preuve?[btn("Voir la preuve",async e=>{const u=check(await db.storage.from("preuves").createSignedUrl(p.preuve,300)).signedUrl;view.prepend(card(el("img","",{src:u,alt:"Preuve de "+shop(p).nom,style:"aspect-ratio:auto;height:auto"})));scrollTo(0,0)})]:[]),btn("Argent reçu : activer 30 jours",async()=>{check(await db.rpc("admin_valider",{p_paiement:p.id}));admin("Reçus")})));
 if(t==="Reçus")for(const p of vide(ps.filter(p=>p.valide_le).sort((a,b)=>b.valide_le.localeCompare(a.valide_le))))view.append(card(el("div",recu(shop(p),p),{style:"white-space:pre-line"}),wa(shop(p).whatsapp,recu(shop(p),p),"Envoyer sur WhatsApp")));
 if(t==="Boutiques")for(const b of vide(bs.filter(b=>b.abonne_jusqu)))view.append(card(el("b",b.nom+" · "+b.marche),el("div",(b.validee&&b.abonne_jusqu>=today()?"Active":"Inactive")+" · fin le "+jour(b.abonne_jusqu)),...(b.validee?[btn("Suspendre",async()=>{check(await db.rpc("admin_suspendre",{p_boutique:b.id}));admin()})]:[])));
 if(t==="Tarifs"){const i=MARCHES.map(m=>[m,el("input","",{type:"number",min:0,value:prix(m)})]),w=el("input","",{value:R.annonce,placeholder:"Annonce ou promotion"});
@@ -137,13 +143,14 @@ sombre.addEventListener("change",appliquer);appliquer();
 $("br").onclick=async()=>{await quitterAdmin();say("Réglages");const choix=(titre,k,opts)=>{const x=el("select");opts.forEach(([v,t])=>x.add(new Option(t,v)));x.value=pref[k];x.onchange=()=>{pref[k]=x.value;appliquer();try{localStorage.setItem("ms-pref",JSON.stringify(pref))}catch(e){}};return [el("label",titre),x]};
 view.replaceChildren(card(...choix("Thème","theme",[["auto","Automatique"],["light","Clair"],["dark","Sombre"]]),...choix("Taille du texte","taille",[["15px","Normale"],["17px","Grande"],["19px","Très grande"]])));
 const {data:{session}}=await db.auth.getSession();if(!session)return;
-const c=field("Tapez SUPPRIMER pour confirmer");
-view.append(card(el("b","Supprimer définitivement mon compte"),el("p","Votre boutique, vos produits, commandes et reçus seront effacés. C’est irréversible et aucun remboursement n’est automatique. Gardez une copie de vos reçus avant."),form("Supprimer mon compte",[c],async()=>{
-if(c.value.trim()!=="SUPPRIMER")return say("Écrivez SUPPRIMER en majuscules.");
+const em=field("Votre adresse e-mail","email"),mp=field("Votre mot de passe","password");
+view.append(card(el("b","Supprimer définitivement mon compte"),el("p","Votre boutique, vos produits, commandes et reçus seront effacés. C’est irréversible et aucun remboursement n’est automatique. Gardez une copie de vos reçus avant."),form("Supprimer mon compte",[em,mp],async()=>{
+if(em.value.trim().toLowerCase()!==session.user.email)return say("Cette adresse n’est pas celle du compte connecté.");
+check(await db.auth.signInWithPassword({email:session.user.email,password:mp.value}));
 if(check(await db.rpc("est_admin")))return say("Un compte administrateur ne peut pas être supprimé ici.");
 const b=check(await db.from("boutiques").select("id").eq("proprietaire",session.user.id).maybeSingle());
 const vider=async(seau,dossier)=>{for(let i=0;i<20;i++){const l=check(await db.storage.from(seau).list(dossier));if(!l.length)return;if(!check(await db.storage.from(seau).remove(l.map(f=>dossier+"/"+f.name))).length)return}};
-await vider("photos",session.user.id);if(b)await vider("ordonnances",String(b.id));
+await vider("photos",session.user.id);if(b){await vider("ordonnances",String(b.id));await vider("preuves",String(b.id))}
 check(await db.rpc("supprimer_mon_compte"));await db.auth.signOut({scope:"local"});view.replaceChildren();say("Votre compte a été supprimé.")})))};
 Promise.all([db.from("reglages").select("*").single(),db.from("tarifs").select("*")]).then(([r,t])=>{if(r.data)R=r.data;(t.data||[]).forEach(x=>T[x.marche]=x.prix);marches()});
 </script>
