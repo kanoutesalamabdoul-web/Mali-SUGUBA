@@ -35,7 +35,7 @@ button{position:relative}button[data-n]::after{content:attr(data-n);position:abs
 <main>
 <nav><h3>Espace client</h3><div class="trois"><button id="bc">🛍️<br>Acheter</button><button id="mc">📦<br>Commandes</button><button id="mf">🧾<br>Factures</button></div><h3>Espace commerçants</h3><button id="bv">🏪 Ma boutique</button></nav>
 <p id="info" role="status"></p>
-<div id="view"></div>
+<div class="grid" style="margin-bottom:10px"><button id="retour" hidden>⬅️ Retour</button><button id="lire">🔊 Écouter la page</button></div><div id="view"></div>
 </main>
 <div id="voile" hidden></div><aside id="tiroir" aria-label="Réglages"><button id="fermer">✕ Fermer</button><p id="pinfo" role="status"></p><div id="panneau"></div></aside>
 <template id="aide"><div class="card"><b>Assistant Mali Suguba</b><br>Une question ? Appelez ou écrivez-nous.<a href="tel:+22371612012">Appeler le +223 71 61 20 12</a><a href="https://wa.me/22371612012" target="_blank" rel="noopener">Écrire sur WhatsApp</a></div>
@@ -72,7 +72,7 @@ try{localStorage.setItem("ms-dem",JSON.stringify([...lire("ms-dem"),jeton].slice
 async function demandes(b){const list=check(await db.from("demandes").select("*").eq("boutique_id",b.id).order("id",{ascending:false}).limit(30));
 view.append(el("h3","Demandes reçues"),btn("Actualiser",commercant));
 for(const d of list){const c=el("div","",{className:"card"});c.append(el("b",d.client_nom+" · "+d.client_tel),el("div",d.medicament||"Voir l’ordonnance"));
-if(d.ordonnance)c.append(btn("Ouvrir l’ordonnance",async()=>{const u=check(await db.storage.from("ordonnances").createSignedUrl(d.ordonnance,300)).signedUrl;c.append(el("a","Afficher la photo",{href:u,target:"_blank",rel:"noopener"}))}));if(!d.paye){const px=el("input","",{type:"number",min:1,placeholder:"Prix à payer en FCFA",value:d.prix||""});c.append(px,btn("Envoyer le prix au client",async()=>{if(!(+px.value>0))return say("Saisissez un prix.");check(await db.from("demandes").update({prix:+px.value}).eq("id",d.id));await commercant();say("Prix enregistré : le client le voit dans Mes commandes.")}))}c.append(d.paye?el("b","Paiement vérifié : vous pouvez remettre le produit"):btn("J’ai vérifié l’argent reçu",async()=>{check(await db.from("demandes").update({paye:true}).eq("id",d.id));commercant()}));view.append(c)}}
+if(d.ordonnance)c.append(btn("Ouvrir l’ordonnance",async()=>{const u=check(await db.storage.from("ordonnances").createSignedUrl(d.ordonnance,300)).signedUrl;c.append(el("a","Afficher la photo",{href:u,target:"_blank",rel:"noopener"}))}));c.append(vue("demandes",d));if(!d.paye){const px=el("input","",{type:"number",min:1,placeholder:"Prix à payer en FCFA",value:d.prix||""});c.append(px,btn("Envoyer le prix au client",async()=>{if(!(+px.value>0))return say("Saisissez un prix.");check(await db.from("demandes").update({prix:+px.value}).eq("id",d.id));await commercant();say("Prix enregistré : le client le voit dans Mes commandes.")}))}c.append(d.paye?el("b","Paiement vérifié : vous pouvez remettre le produit"):btn("J’ai vérifié l’argent reçu",async()=>{check(await db.from("demandes").update({paye:true}).eq("id",d.id));commercant()}));view.append(c)}}
 function recherche(shops){const q=el("input","",{type:"search",placeholder:"Chercher un article…"}),res=el("div");let n=0;
 const f=form("Rechercher",[q],async()=>{const t=q.value.trim(),k=++n;if(!t)return res.replaceChildren();
 const l=check(await db.from("produits").select("*").in("boutique_id",shops.map(x=>x.id)).eq("actif",true).ilike("nom","%"+t+"%").limit(40)).filter(p=>!p.expiration||p.expiration>=today());if(k!==n)return;
@@ -83,6 +83,7 @@ const lire=k=>{try{return JSON.parse(localStorage.getItem(k))||[]}catch(e){retur
 async function suiviPharma(factures){const j=lire("ms-dem");if(!j.length)return 0;
 const l=check(await db.rpc("mes_demandes",{p_jetons:j})).filter(o=>!!o.recue_le===factures);
 for(const o of l){const t=(factures?"MALI SUGUBA : FACTURE PHARMACIE N° ":"DEMANDE PHARMACIE N° ")+o.id+"\nPharmacie : "+o.boutique+" ("+o.tel+")\nDate : "+jour(o.cree_le)+(factures?"\nReçue le : "+jour(o.recue_le):"")+"\nMontant : "+(o.prix?money(o.prix):"en attente du prix");const c=card(el("div",t,{style:"white-space:pre-line"}));
+if(!factures)c.append(livreur((await infos([],[o.jeton])).get(o.jeton)));
 if(!factures){if(o.prix&&!o.paye)c.append(el("p",o.code?"Payez au code marchand "+o.code+", puis envoyez la confirmation.":"Demandez à la pharmacie comment payer."),wa(o.tel,"Demande n° "+o.id+" : voici la confirmation de mon paiement. Référence : ","Envoyer ma confirmation"));
 if(o.paye)c.append(el("b","✔ Paiement vérifié"),btn("✔ J’ai reçu : valider",async()=>{if(!c.dataset.ok){c.dataset.ok=1;return say("Touchez encore pour confirmer la réception.")}check(await db.rpc("valider_demande",{p_jeton:o.jeton}));suivi(true)}))}
 else{c.append(partager(t));if(o.note)c.append(el("div","Votre avis : "+etoiles(o.note)));else{const n=el("select"),a=el("input","",{placeholder:"Avis sur le service (sans détail médical)",maxLength:300});[5,4,3,2,1].forEach(v=>n.add(new Option(etoiles(v),v)));c.append(form("Publier mon avis",[n,a],async()=>{check(await db.rpc("noter_demande",{p_jeton:o.jeton,p_note:+n.value,p_texte:a.value.trim()}));suivi(true)}))}}
@@ -91,9 +92,10 @@ const etoiles=n=>"★".repeat(Math.round(n))+"☆".repeat(5-Math.round(n));
 const moyenne=l=>l.length?etoiles(l.reduce((t,a)=>t+a.note,0)/l.length)+" ("+l.length+" avis)":"Pas encore d’avis";
 async function suivi(factures){await quitterAdmin();say(factures?"Mes factures":"Mes commandes");const j=jetons();
 const l=(j.length?check(await db.rpc("mes_commandes",{p_jetons:j})):[]).filter(o=>!!o.recue_le===factures);
-view.replaceChildren(...l.map(o=>{const detail=o.lignes.map(x=>x.q+" × "+x.nom+(x.choix?" ["+x.choix+"]":"")+" : "+money(x.q*x.prix)).join("\n");
+const inf=await infos(j,[]);view.replaceChildren(...l.map(o=>{const detail=o.lignes.map(x=>x.q+" × "+x.nom+(x.choix?" ["+x.choix+"]":"")+" : "+money(x.q*x.prix)).join("\n");
 const t=(factures?"MALI SUGUBA : FACTURE N° ":"COMMANDE N° ")+o.id+"\nBoutique : "+o.boutique+" ("+o.tel+")\nDate : "+jour(o.cree_le)+(factures?"\nReçue le : "+jour(o.recue_le):"")+"\n"+detail+"\nTotal hors livraison : "+money(o.total);
 const c=card(el("div",t,{style:"white-space:pre-line"}));
+if(!factures)c.append(livreur(inf.get(o.jeton)));
 if(!factures)c.append(btn("✔ J’ai reçu : valider la commande",async()=>{if(c.dataset.ok){check(await db.rpc("valider_reception",{p_jeton:o.jeton}));suivi(true)}else{c.dataset.ok=1;say("Touchez encore pour confirmer que le colis est bien arrivé.")}}));
 else{c.append(partager(t));if(o.note)c.append(el("div","Votre avis : "+etoiles(o.note)));else{const n=el("select"),a=el("input","",{placeholder:"Votre avis (votre prénom sera affiché)",maxLength:300});[5,4,3,2,1].forEach(v=>n.add(new Option(etoiles(v),v)));c.append(form("Publier mon avis",[n,a],async()=>{check(await db.rpc("noter",{p_jeton:o.jeton,p_note:+n.value,p_texte:a.value.trim()}));suivi(true)}))}}
 return c}));const nb=await suiviPharma(factures);if(!l.length&&!nb)view.append(el("p",factures?"Aucune facture pour l’instant.":"Aucune commande en cours."))}
@@ -114,6 +116,10 @@ out.append(el("p","Attendez la confirmation du prix et de la livraison avant de 
 const today=()=>new Date().toISOString().slice(0,10);
 const prix=m=>T[m]??R.prix;
 const jour=d=>new Date(d).toLocaleDateString("fr-FR");
+function vue(table,o){const d=el("div");const dessin=()=>{if(!o.vue_le){d.replaceChildren(btn("👁️ Vue",async()=>{const v=new Date().toISOString();check(await db.from(table).update({vue_le:v}).eq("id",o.id));o.vue_le=v;dessin()}));return}
+const n=field("Nom du livreur"),t=field("Téléphone du livreur","tel");n.value=o.livreur||"";t.value=o.livreur_tel||"";d.replaceChildren(el("b","👁️ Vue"),form("🛵 Envoyer le livreur au client",[n,t],async()=>{check(await db.from(table).update({livreur:n.value.trim(),livreur_tel:t.value.trim()}).eq("id",o.id));say("Le client peut voir le livreur dans ses commandes.")}))};dessin();return d}
+async function infos(c,p){const r=await db.rpc("mes_livreurs",{p_cmd:c,p_dem:p});return new Map((r.data||[]).map(x=>[x.jeton,x]))}
+function livreur(i){const d=el("div");if(i?.vue_le)d.append(el("b","👁️ Vue par la boutique"));if(i?.livreur_tel)d.append(el("div","🛵 Livreur : "+i.livreur),el("a","📞 Appeler "+i.livreur_tel,{href:"tel:"+i.livreur_tel.replace(/[^+0-9]/g,"")}));return d}
 const card=(...c)=>{const d=el("div","",{className:"card"});d.append(...c);return d};
 function onglets(list,actif,go){const g=el("div","",{className:"grid",style:"margin-bottom:12px"});g.append(...list.map(t=>{const nb=t==="Commandes"&&nouvelles;const b=btn(({Commandes:"📦 ",Stock:"📊 ",Ajouter:"➕ ",Compta:"💰 ",Paiement:"💳 "}[t]||"")+t,()=>go(t));if(nb)b.dataset.n=nb;if(t===actif)b.style.borderColor="var(--or)";return b}));return g}
 const recu=(b,p)=>"MALI SUGUBA : REÇU N° "+p.id+"\nBoutique : "+b.nom+" ("+b.marche+")\nMontant : "+money(p.montant||0)+"\nPaiement : "+p.reference+"\nValidé le : "+jour(p.valide_le)+(p.code_recu?"\nCode de confirmation : "+p.code_recu:"")+"\nAssistance : +223 71 61 20 12";
@@ -157,7 +163,7 @@ say(b.nom+" · "+b.marche+" · "+(!b.abonne_jusqu?"demande en attente de validat
 if(t==="Commandes"){const r=await db.from(ph?"demandes":"commandes").select("id").eq("boutique_id",b.id).order("id",{ascending:false}).limit(1);if(r.data?.[0])try{localStorage.setItem("ms-vu-"+b.id,r.data[0].id)}catch(e){};nouvelles=0;delete $("bv").dataset.n}
 view.replaceChildren(onglets(tabs,t,commercant));
 if(t==="Paiement")await paiement(b);
-else if(t==="Commandes"){if(ph){const k=field("Votre code marchand");k.value=b.code_marchand||"";view.append(card(el("b","Code marchand visible par vos clients"),form("Enregistrer le code",[k],async()=>{check(await db.rpc("mon_code",{p_code:k.value.trim()}));await commercant();say("Code enregistré")})));await demandes(b)}else{const o=check(await db.from("commandes").select("*, lignes(quantite,choix,produits(nom))").eq("boutique_id",b.id).order("id",{ascending:false}).limit(30));view.append(...o.map(o=>card(el("b","N° "+o.id+" · "+money(o.total)+" · "+jour(o.cree_le)),...(o.lignes||[]).map(l=>el("div",l.quantite+" × "+(l.produits?.nom||"Article")+(l.choix?" ["+l.choix+"]":""))),el("div",o.destinataire_nom+", "+o.destinataire_tel+", "+o.adresse))));if(!o.length)view.append(el("p","Aucune commande."))}}
+else if(t==="Commandes"){if(ph){const k=field("Votre code marchand");k.value=b.code_marchand||"";view.append(card(el("b","Code marchand visible par vos clients"),form("Enregistrer le code",[k],async()=>{check(await db.rpc("mon_code",{p_code:k.value.trim()}));await commercant();say("Code enregistré")})));await demandes(b)}else{const o=check(await db.from("commandes").select("*, lignes(quantite,choix,produits(nom))").eq("boutique_id",b.id).order("id",{ascending:false}).limit(30));view.append(...o.map(o=>card(el("b","N° "+o.id+" · "+money(o.total)+" · "+jour(o.cree_le)),...(o.lignes||[]).map(l=>el("div",l.quantite+" × "+(l.produits?.nom||"Article")+(l.choix?" ["+l.choix+"]":""))),el("div",o.destinataire_nom+", "+o.destinataire_tel+", "+o.adresse),vue("commandes",o))));if(!o.length)view.append(el("p","Aucune commande."))}}
 else if(t==="Ajouter"){const n=field("Nom du produit"),p=field("Prix en FCFA","number"),s=field("Stock","number"),d=field("Informations sur le produit"),x=field("Expiration","date"),ta=field("Tailles ou pointures (ex. 40, 41, 42 ou M, L, XL)"),co=field("Couleurs (ex. Noir, Blanc, Bleu)"),f=field("Photo","file");p.min=1;s.min=0;f.accept="image/*";d.required=x.required=ta.required=co.required=false;
 if(list.length>=25)view.append(el("p","Les 25 cases sont pleines."));else view.append(form("Ajouter le produit",[n,p,s,d,ta,co,el("label","Date d’expiration (si le produit en a une)"),x,f],async()=>{const path=session.user.id+"/"+Date.now()+".jpg";check(await db.storage.from("photos").upload(path,await photo(f.files[0]),{contentType:"image/jpeg"}));check(await db.from("produits").insert({boutique_id:b.id,nom:n.value,prix:+p.value,stock:+s.value,description:d.value,tailles:ta.value.trim()||null,couleurs:co.value.trim()||null,expiration:x.value||null,photo_url:db.storage.from("photos").getPublicUrl(path).data.publicUrl}));await commercant("Stock")}))}
 else if(t==="Compta"){const l=check(await db.from("mouvements").select("*").eq("boutique_id",b.id).order("id",{ascending:false}).limit(1000));
@@ -213,6 +219,11 @@ const tab=[...view.querySelectorAll("button")].find(x=>x.textContent==="📦 Com
 }catch(e){}finally{occupe=false}}
 setInterval(notifs,30000);document.addEventListener("visibilitychange",notifs);
 new MutationObserver(()=>{clearTimeout(attente);attente=setTimeout(notifs,600)}).observe(view,{childList:true});
+const pile=[];let enRetour=false;
+const suivre=(nom,f)=>(...a)=>{const cle=nom+JSON.stringify(a[0]?.id??a[0]??"");if(!enRetour&&pile.at(-1)?.cle!==cle){pile.push({cle,go:()=>f(...a)});$("retour").hidden=pile.length<2}return f(...a)};
+marches=suivre("m",marches);boutiques=suivre("b",boutiques);produits=suivre("p",produits);demande=suivre("d",demande);suivi=suivre("s",suivi);commercant=suivre("c",commercant);admin=suivre("a",admin);
+$("retour").onclick=async()=>{pile.pop();let e=pile.at(-1);while(e&&e.cle[0]==="a"&&!enAdmin){pile.pop();e=pile.at(-1)}$("retour").hidden=pile.length<2;if(!e)return marches();if(e.cle[0]!=="a")await quitterAdmin();enRetour=true;try{await e.go()}finally{enRetour=false}};
+$("lire").onclick=()=>{if(!window.speechSynthesis)return say("La lecture vocale n’est pas disponible sur ce téléphone.");speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(($("info").textContent+". "+view.innerText).slice(0,1500));u.lang="fr-FR";u.rate=.9;speechSynthesis.speak(u)};
 Promise.all([db.from("reglages").select("*").single(),db.from("tarifs").select("*")]).then(([r,t])=>{if(r.data)R=r.data;(t.data||[]).forEach(x=>T[x.marche]=x.prix);marches()});
 </script>
 </body>
