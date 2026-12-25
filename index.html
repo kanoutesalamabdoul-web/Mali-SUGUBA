@@ -173,14 +173,15 @@ async function quitterAdmin(){if(enAdmin){enAdmin=false;await db.auth.signOut()}
 document.addEventListener("visibilitychange",()=>{if(document.hidden&&enAdmin)quitterAdmin().then(marches)});
 async function admin(t=ongletAdmin){ongletAdmin=t;say("Back-office");
 const [bs,ps]=(await Promise.all([db.from("boutiques").select("*").order("id",{ascending:false}),db.from("paiements").select("*").order("id",{ascending:false})])).map(check);
-view.replaceChildren(onglets(["Demandes","Paiements","Reçus","Boutiques","Tarifs","Partenariat"],t,admin));
+view.replaceChildren(onglets(["Demandes","Partenariat","Paiements","Reçus","Boutiques","Tarifs"],t,admin));
 const shop=p=>bs.find(b=>b.id===p.boutique_id)||{},vide=l=>{if(!l.length)view.append(el("p","Rien à afficher."));return l};
 if(t==="Demandes")for(const b of vide(bs.filter(b=>!b.abonne_jusqu)))view.append(card(el("b",b.nom+" · "+b.marche),el("div",b.whatsapp),btn("Valider : 1 mois d’essai gratuit",async()=>{check(await db.rpc("admin_essai",{p_boutique:b.id}));admin()})));
 if(t==="Paiements")for(const p of vide(ps.filter(p=>p.statut==="en attente")))view.append(card(el("b",shop(p).nom+" · "+money(prix(shop(p).marche))),el("div",p.reference),...(p.preuve?[btn("Voir la preuve",async e=>{const u=check(await db.storage.from("preuves").createSignedUrl(p.preuve,300)).signedUrl;view.prepend(card(el("img","",{src:u,alt:"Preuve de "+shop(p).nom,style:"aspect-ratio:auto;height:auto"})));scrollTo(0,0)})]:[]),btn("Argent reçu : activer 30 jours",async()=>{check(await db.rpc("admin_valider",{p_paiement:p.id}));admin("Reçus")})));
 if(t==="Reçus")for(const p of vide(ps.filter(p=>p.valide_le).sort((a,b)=>b.valide_le.localeCompare(a.valide_le))))view.append(card(el("div",recu(shop(p),p),{style:"white-space:pre-line"}),wa(shop(p).whatsapp,recu(shop(p),p),"Envoyer sur WhatsApp")));
 if(t==="Boutiques")for(const b of vide(bs.filter(b=>b.abonne_jusqu)))view.append(card(el("b",b.nom+" · "+b.marche),el("div",(b.validee&&b.abonne_jusqu>=today()?"Active":"Inactive")+" · fin le "+jour(b.abonne_jusqu)),...(b.validee?[btn("Suspendre",async()=>{check(await db.rpc("admin_suspendre",{p_boutique:b.id}));admin()})]:[])));
 if(t==="Boutiques"){const av=check(await db.from("avis").select("*").order("id",{ascending:false}).limit(100));view.append(el("h3","Avis clients"),...av.map(a=>card(el("div",(bs.find(b=>b.id===a.boutique_id)||{}).nom+" · "+etoiles(a.note)),el("div",a.texte||""),btn("Supprimer cet avis",async()=>{check(await db.from("avis").delete().eq("id",a.id));admin()}))))}
-if(t==="Partenariat")await adminParrainage();
+const part=await db.rpc("admin_parrains"),lp=part.data||[],signal=lp.reduce((n,g)=>n+(g.nouvelles||0)+(g.demande_le&&!g.valide_le?1:0),0),op=[...view.querySelectorAll(".onglets button")].find(x=>x.dataset.t==="Partenariat");if(op)pastille(op,signal);
+if(t==="Partenariat"){check(part);await adminParrainage(lp)}
 if(t==="Tarifs"){const i=MARCHES.map(m=>[m,el("input","",{type:"number",min:0,value:prix(m)})]),w=el("input","",{value:R.annonce,placeholder:"Annonce ou promotion"});
 view.append(form("Enregistrer",[...i.flatMap(([m,x])=>[el("label",m),x]),el("label","Annonce sur l’accueil"),w],async()=>{check(await db.from("tarifs").upsert(i.map(([marche,x])=>({marche,prix:+x.value}))));i.forEach(([m,x])=>T[m]=+x.value);R=check(await db.from("reglages").update({annonce:w.value}).eq("id",1).select().single());say("Enregistré")}))}}
 async function accesAdmin(){await db.auth.signOut();enAdmin=false;say("Accès administrateur");const m=field("E-mail","email"),p=field("Mot de passe","password");
@@ -188,8 +189,8 @@ view.replaceChildren(form("Entrer",[m,p],async()=>{check(await db.auth.signInWit
 let onglet="Commandes";
 async function commercant(t=onglet){const {data:{session}}=await db.auth.getSession();if(!session)return connexion();
 const b=check(await db.from("boutiques").select("*").eq("proprietaire",session.user.id).maybeSingle());const out=btn("🚪 Se déconnecter",async()=>{await db.auth.signOut();connexion()});
-if(!b){const n=field("Nom de la boutique"),w=field("WhatsApp avec indicatif (223…)","tel"),s=el("select"),info=el("p");MARCHES.forEach(m=>s.add(new Option(m)));s.onchange=()=>info.textContent="1er mois gratuit, puis "+money(prix(s.value))+" par mois. 25 produits.";s.onchange();say("Créez votre boutique");
-view.replaceChildren(form("Envoyer ma demande",[s,info,n,w,el("small","En envoyant, vous acceptez les conditions et la confidentialité (⚙️ Réglages).")],async()=>{check(await db.from("boutiques").insert({nom:n.value,whatsapp:digits(w.value),marche:s.value}));if(stock("ms-ref"))await db.rpc("lier_boutique",{p_code:stock("ms-ref")});commercant()}),out);return}
+if(!b){const n=field("Nom de la boutique"),w=field("WhatsApp avec indicatif (223…)","tel"),s=el("select"),info=el("p");MARCHES.forEach(m=>s.add(new Option(m)));s.onchange=()=>info.textContent="1er mois gratuit, puis "+money(prix(s.value))+" par mois. 25 produits.";s.onchange();say("Créez votre boutique");const cp=field("Code promo du partenaire (si vous en avez un)");cp.required=false;cp.value=stock("ms-ref")||"";cp.hidden=!R.parrainage;
+view.replaceChildren(form("Envoyer ma demande",[s,info,n,w,cp,el("small","En envoyant, vous acceptez les conditions et la confidentialité (⚙️ Réglages).")],async()=>{check(await db.from("boutiques").insert({nom:n.value,whatsapp:digits(w.value),marche:s.value}));const k=R.parrainage?cp.value.trim():"";let ok=true;if(k){const r=await db.rpc("lier_boutique",{p_code:k});ok=!r.error&&r.data}await commercant();if(!ok)say("Boutique créée, mais le code promo est refusé. Réessayez dans ⚙️ Utiliser un code promo.")}),out);return}
 const ph=b.marche==="PHARMACIE",tabs=ph?["Commandes","Livraison","Paiement"]:["Commandes","Livraison","Stock","Ajouter","Compta","Paiement"];if(!tabs.includes(t))t="Commandes";onglet=t;
 const list=check(await db.from("produits").select("*").eq("boutique_id",b.id).eq("actif",true).order("id",{ascending:false}));
 say(b.nom+" · "+b.marche+" · "+(!b.abonne_jusqu?"demande en attente de validation":b.validee&&b.abonne_jusqu>=today()?"active jusqu’au "+jour(b.abonne_jusqu):"inactive : à payer"));
@@ -278,26 +279,42 @@ g.append(...sh.filter(s=>https(s.live_url)).map(s=>card(vignette(mini(s.live_url
 ...l.filter(p=>!p.expiration||p.expiration>=today()).map(p=>{const s=sh.find(x=>x.id===p.boutique_id),choix=el("div");const c=card(vignette(mini(p.video)||p.photo_url,p.nom));if(https(p.video))c.append(lien("▶️ Regarder la vidéo",p.video));
 c.append(el("b",p.nom),el("div",money(p.prix)+" · "+s.nom),btn("🛒 Commander",()=>choix.replaceChildren(btn("Sur le site",()=>produits(s)),wa(s.whatsapp,"Bonjour, je veux commander : "+p.nom+" ("+money(p.prix)+")\nPhoto : "+(p.photo_url||"")+"\nBoutique : "+s.nom,"💬 Par WhatsApp"))),choix);return c}));
 view.replaceChildren(g);if(!g.children.length)view.append(el("p","Pas encore de vidéo ni de live."))}
+const boutonPart=v=>{const x=$("pa");x.textContent=v?"✅ Partenariat validé":"🤝 Partenariat";x.style.cssText=v?"background:#16a34a;color:#fff":""};
+const VERT="color:#16a34a;font-weight:700";
+const ligneBoutique=(b,i)=>el("div",(i+1)+". 🏪 "+b.nom+(b.active?" · ✅ active":" · ⏳ pas encore active"));
 async function parrainage(){await quitterAdmin();say("🤝 Partenariat");let d={};try{d=JSON.parse(stock("ms-part"))||{}}catch(e){}
-const champ=(ph,v,t)=>{const x=field(ph,t);x.value=v||"";x.required=false;return x};
-const n=champ("Nom",d.nom),pr=champ("Prénom",d.prenom),te=champ("N° de téléphone",d.tel,"tel"),co=champ("Code promo (créez le vôtre)",d.code);n.required=pr.required=te.required=co.required=true;co.readOnly=!!d.jeton;
-const bs=[0,1,2,3,4].map(i=>[champ("Nom de la boutique "+(i+1),d.b?.[i]?.nom),champ("Téléphone boutique "+(i+1),d.b?.[i]?.tel,"tel")]);
-const garder=()=>{Object.assign(d,{nom:n.value,prenom:pr.value,tel:te.value,code:co.value.trim().toUpperCase(),b:bs.map(([a,b])=>({nom:a.value,tel:b.value}))});stock("ms-part",JSON.stringify(d))};
-const f=form("✅ Valider / Enregistrer",[el("b","Vos informations"),n,pr,te,co,el("b","Vos 5 boutiques"),...bs.flat()],async()=>{garder();const l=d.b.filter(x=>x.nom.trim()&&x.tel.trim()).map(x=>({nom:x.nom.trim(),tel:digits(x.tel)}));
-d.jeton=check(await db.rpc("partenaire",{p_jeton:d.jeton||null,p_nom:d.nom,p_prenom:d.prenom,p_tel:digits(d.tel),p_code:d.code,p_boutiques:l}));stock("ms-part",JSON.stringify(d));await parrainage();say(l.length===5?"Les 5 boutiques sont envoyées pour vérification.":"Enregistré : "+l.length+"/5 boutiques.")});
-f.oninput=garder;view.replaceChildren(card(el("p",money(R.prime)+" pour 5 boutiques amenées et vérifiées. "+R.taux+" % sur les commandes reçues passées par votre lien. Mali Suguba vous envoie vos gains après vérification.")),f);
-if(d.jeton){const g=check(await db.rpc("mes_gains",{p_jeton:d.jeton}));if(g){const u=location.origin+"/?p="+g.code;view.prepend(card(el("b","Votre lien : "+u),wa("","Découvrez Mali Suguba : "+u,"Partager sur WhatsApp"),el("div","Commissions : "+money(g.commissions)+" · Déjà reçu : "+money(g.verse))))}}}
+const g=d.jeton?check(await db.rpc("mes_gains",{p_jeton:d.jeton})):null;if(d.jeton&&!g)delete d.jeton;
+if(g){d.nom=g.nom;d.prenom=g.prenom;d.tel=g.tel;d.code=g.code}d.valide=!!g?.valide_le;boutonPart(d.valide);
+const garder=()=>stock("ms-part",JSON.stringify(d));if(g)garder();
+const champ=(ph,v,t)=>{const x=field(ph,t);x.value=v||"";return x};
+const n=champ("Nom",d.nom),pr=champ("Prénom",d.prenom),te=champ("N° de téléphone",d.tel,"tel"),co=champ("Code promo (créez le vôtre : 4 à 12 lettres ou chiffres)",d.code);co.readOnly=te.readOnly=!!g;
+const f=form("✅ Enregistrer",[n,pr,te,co],async()=>{const code=co.value.trim().toUpperCase();
+const j=check(await db.rpc("partenaire",{p_jeton:d.jeton||null,p_nom:n.value.trim(),p_prenom:pr.value.trim(),p_tel:digits(te.value),p_code:code,p_boutiques:[]}));Object.assign(d,{jeton:j,nom:n.value.trim(),prenom:pr.value.trim(),tel:digits(te.value),code});garder();await parrainage();say("Enregistré.")});
+const regle=el("p",money(R.prime)+" pour 5 boutiques inscrites avec votre code et vérifiées. "+R.taux+" % sur les commandes reçues passées par votre lien. Mali Suguba vous envoie vos gains après vérification.");
+if(!g)return view.replaceChildren(card(regle),card(el("b","Vos informations"),f));
+const l=g.boutiques||[],u=location.origin+"/?p="+g.code,cage=el("details","",{className:"card",open:!g.demande_le});
+cage.append(el("summary",g.valide_le?"✅ Partenariat validé":g.demande_le?"⏳ Envoyé : vérification en cours":"🤝 Mes boutiques : "+l.length+"/5",{style:g.valide_le?VERT:""}),el("div","Code promo : "+g.code),...(l.length?l.map(ligneBoutique):[el("p","Aucune boutique pour le moment. Le commerçant doit écrire votre code en créant sa boutique.")]));
+if(!g.demande_le)cage.append(btn("✅ Valider le partenariat",async()=>{if(l.length<5)return say("Il manque encore "+(5-l.length)+" boutique(s).");const ok=check(await db.rpc("valider_partenariat",{p_jeton:d.jeton}));await parrainage();say(ok?"Envoyé à Mali Suguba pour vérification.":"Validation impossible pour le moment.")}));
+const infosP=el("details","",{className:"card"});infosP.append(el("summary","✏️ Mes informations"),f);
+view.replaceChildren(cage,btn("🔄 Actualiser",parrainage),el("p"),card(el("b","Votre lien : "+u),wa("","Découvrez Mali Suguba : "+u+"\nCode promo : "+g.code,"Partager sur WhatsApp"),el("div","Commissions : "+money(g.commissions)+" · Déjà reçu : "+money(g.verse))),infosP,card(regle))}
 async function codePromo(){await quitterAdmin();const {data:{session}}=await db.auth.getSession();if(!session){await commercant();return say("Connectez-vous à votre boutique, puis revenez dans ⚙️ Utiliser un code promo.")}
 say("Utiliser un code promo");const c=field("Code promo de votre partenaire");view.replaceChildren(form("✅ Utiliser ce code",[c],async()=>{const ok=check(await db.rpc("lier_boutique",{p_code:c.value.trim().toUpperCase()}));say(ok?"Code enregistré.":"Code refusé, ou un code est déjà enregistré.")}))}
 function reglagesBoutique(b){const u=el("input","",{placeholder:"Lien de votre live (https://…)",value:b.live_url||""});
 const d=el("details","",{className:"card"});d.append(el("summary","🔴 Mon live"),u,btn("Enregistrer",async()=>{const v=u.value.trim();if(v&&!https(v))return say("Le lien doit commencer par https://");check(await db.rpc("reglage_boutique",{p_live:v||null,p_accepte:false}));say("Enregistré. Effacez le lien quand le live est fini.")}));return d}
-async function adminParrainage(){const l=check(await db.rpc("admin_parrains"))||[];
+let ouvert="";
+async function adminParrainage(l){
 view.append(el("h3","Gestion partenariat"),btn(R.parrainage?"🟢 Activé : toucher pour arrêter":"🔴 Arrêté : toucher pour activer",async()=>{R=check(await db.from("reglages").update({parrainage:!R.parrainage}).eq("id",1).select().single());$("pa").hidden=$("cp").hidden=!R.parrainage;admin()}));
-for(const g of l){const liste=el("div");(g.boutiques||[]).forEach((b,i)=>liste.append(el("div",(i+1)+". "+b.nom+" · "+b.tel)));
-const v=btn("Vérifier",async()=>{const r=check(await db.rpc("admin_verifier",{p_code:g.code}))||[];liste.replaceChildren(...r.map(x=>el("div",(x.present?"✅ ":"❌ ")+x.nom+(x.code?" · code utilisé":" · code non utilisé")+(x.paye?" · a payé":" · pas payé"))));const ok=r.length===5&&r.every(x=>x.present);v.textContent=ok?"✔ Vérifié":"Incomplet : "+r.filter(x=>x.present).length+"/5";if(ok)v.style.cssText="background:#16a34a;color:#fff"});
+if(!l.length)view.append(el("p","Aucun partenaire pour le moment."));
+const attend=g=>!!g.demande_le&&!g.valide_le;l.sort((a,b)=>attend(b)-attend(a)||(b.nouvelles||0)-(a.nouvelles||0));
+for(const g of l){const bs=g.boutiques||[],cage=el("details","",{className:"card",open:g.code===ouvert}),liste=el("div");liste.append(...(bs.length?bs.map((b,i)=>el("div",(i+1)+". 🏪 "+b.nom+" · "+b.tel+(b.active?" · ✅ active":" · ⏳ pas active"))):[el("p","Aucune boutique avec ce code.")]));
+cage.append(el("summary","🤝 "+(g.prenom||"")+" "+g.nom+" · "+bs.length+"/5"+(g.valide_le?" · ✅ Partenariat validé":attend(g)?" · 🟠 À vérifier":"")+(g.nouvelles?" · 🔔 "+g.nouvelles+" nouvelle(s)":""),{style:g.valide_le?VERT:""}),el("a","📞 "+g.tel,{href:"tel:"+g.tel}),el("div","Code promo : "+g.code),liste);
+if(g.nouvelles)cage.append(btn("👁️ Marquer comme vu",async()=>{check(await db.rpc("admin_vu",{p_code:g.code}));ouvert=g.code;admin()}));
+cage.append(btn("🔎 Vérifier les boutiques",async()=>{const r=check(await db.rpc("admin_verifier_partenariat",{p_code:g.code}));if(r.actives>=5&&g.demande_le&&!g.valide_le){ouvert=g.code;await admin();return say("✅ Partenariat validé : "+g.nom)}
+liste.replaceChildren(...r.boutiques.map((x,i)=>el("div",(i+1)+". "+(x.active?"✅ ":"❌ ")+x.nom+(x.active?" · active":" · pas active")+(x.paye?" · 💰 a payé":" · n’a pas payé"))));
+say(r.actives<5?"Incomplet : "+r.actives+"/5 boutiques actives.":g.valide_le?"Partenariat déjà validé.":"5 boutiques actives. Le partenaire doit encore toucher « Valider le partenariat ».")}));
 const m=el("input","",{type:"number",min:1,placeholder:"Montant envoyé"});
-view.append(card(el("b",g.prenom+" "+g.nom+" · "+g.tel),el("div","Code : "+g.code),liste,v,el("div","Commissions : "+money(g.commissions)+" · Déjà envoyé : "+money(g.verse)),m,btn("Noter le versement",async()=>{if(!(+m.value>0))return say("Saisissez un montant.");check(await db.rpc("admin_verser",{p_code:g.code,p_montant:+m.value}));admin()})))}}
-Promise.all([db.from("reglages").select("*").single(),db.from("tarifs").select("*")]).then(([r,t])=>{if(r.data)R=r.data;(t.data||[]).forEach(x=>T[x.marche]=x.prix);$("pa").hidden=$("cp").hidden=!R.parrainage;marches()});
+cage.append(el("p","Commissions : "+money(g.commissions)+" · Déjà envoyé : "+money(g.verse)),m,btn("Noter le versement",async()=>{if(!(+m.value>0))return say("Saisissez un montant.");check(await db.rpc("admin_verser",{p_code:g.code,p_montant:+m.value}));ouvert=g.code;admin()}));view.append(cage)}ouvert=""}
+Promise.all([db.from("reglages").select("*").single(),db.from("tarifs").select("*")]).then(([r,t])=>{if(r.data)R=r.data;(t.data||[]).forEach(x=>T[x.marche]=x.prix);$("pa").hidden=$("cp").hidden=!R.parrainage;try{boutonPart(JSON.parse(stock("ms-part"))?.valide)}catch(e){}marches()});
 </script>
 </body>
 </html>
