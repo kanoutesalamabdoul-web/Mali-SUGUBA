@@ -113,11 +113,25 @@ async function notifier(request) {
     return Response.json({ etats });
   } catch { return non(400); }
 }
+// ---- Page du site : interdit de l'enfermer dans un faux site ----
+async function page(request, env) {
+  const r = await env.ASSETS.fetch(request);
+  const rep = new Response(r.body, r);
+  rep.headers.set("x-frame-options", "DENY");
+  rep.headers.set("content-security-policy", "frame-ancestors 'none'");
+  rep.headers.set("x-content-type-options", "nosniff");
+  rep.headers.set("referrer-policy", "strict-origin-when-cross-origin");
+  rep.headers.set("permissions-policy", "geolocation=(self), camera=(), microphone=(), payment=()");
+  rep.headers.set("strict-transport-security", "max-age=31536000");
+  return rep;
+}
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
     const rien = (s) => new Response("", { status: s, headers: { "cache-control": "public, max-age=600" } });
     if (url.pathname === "/notifier" && request.method === "POST") return notifier(request);
+    if (/^\/index(%20| )3/i.test(url.pathname)) return Response.redirect(url.origin + "/", 301);
+    if (env.ASSETS && (url.pathname === "/" || /^\/index/.test(url.pathname))) return page(request, env);
     if (url.pathname !== "/apercu" || request.method !== "GET") return rien(404);
     const lien = lireUrl(url.searchParams.get("u") || "", PERMIS);
     if (!lien) return rien(400);
