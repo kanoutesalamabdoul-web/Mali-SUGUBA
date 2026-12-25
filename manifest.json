@@ -1,0 +1,16 @@
+{
+  "name": "Mali Suguba",
+  "short_name": "Mali Suguba",
+  "description": "Le grand marché du Mali",
+  "lang": "fr",
+  "id": "/",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#fff7f0",
+  "theme_color": "#c84e00",
+  "icons": [
+    { "src": "/logo.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/logo.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
