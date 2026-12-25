@@ -2,7 +2,7 @@
 <html lang="fr" translate="no">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="google" content="notranslate">
 <title>Mali Suguba, grand marché du Mali</title>
 <style>
@@ -28,16 +28,24 @@ button:active{transform:scale(.95)}
 #tiroir.ouvert{transform:none;visibility:visible}
 @media(prefers-reduced-motion:reduce){#tiroir{transition:none}}
 button{position:relative}button[data-n]::after{content:attr(data-n);position:absolute;top:-6px;right:-4px;min-width:22px;padding:0 5px;border-radius:11px;background:#dc2626;color:#fff;font:700 13px/22px system-ui}
+header{position:sticky!important;top:0;z-index:4;padding:10px 64px!important}header h1{font-size:1.3rem}header button{top:8px!important;border:0;background:none;font-size:1.4rem;padding:6px}
+main{padding-bottom:110px}
+#barre{position:fixed;left:0;right:0;bottom:0;z-index:5;display:grid;grid-template-columns:repeat(5,1fr);background:var(--card);border-top:1px solid var(--line);padding:4px 2px calc(4px + env(safe-area-inset-bottom))}
+#barre button{border:0;background:none;padding:4px 0;font-size:.72rem;border-radius:12px}#barre i{display:block;font-style:normal;font-size:1.6rem}
+#barre button[aria-current]{color:var(--or);background:var(--bg)}
+#retour,#lire{padding:6px;font-size:.85rem;border-radius:99px}
+.marches{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}.marches button{padding:14px 4px;font-size:.75rem;border-radius:18px;overflow-wrap:anywhere}.marches i{display:block;font-style:normal;font-size:2.2rem;margin-bottom:4px}
+.card{border-radius:16px}
 </style>
 </head>
 <body>
-<header style="position:relative;padding:14px 68px;text-align:center"><button id="br" aria-label="Réglages" style="position:absolute;left:12px;top:14px">⚙️</button><button id="ba" aria-label="Administrateur" style="position:absolute;right:12px;top:14px">👤⚙️</button><h1>Mali Suguba</h1>Le grand marché du Mali</header>
+<header style="position:relative;padding:14px 68px;text-align:center"><button id="br" aria-label="Réglages" style="position:absolute;left:12px;top:14px">⚙️</button><button id="ba" aria-label="Administrateur" style="position:absolute;right:12px;top:14px">🔐</button><h1>Mali Suguba</h1>Le grand marché du Mali</header>
 <main>
-<nav><h3>Espace client</h3><div class="trois"><button id="bc">🛍️<br>Acheter</button><button id="mc">📦<br>Commandes</button><button id="mf">🧾<br>Factures</button></div><button id="vd">🎬 Vidéos et lives</button><button id="pa" hidden>🤝 Gagner avec Mali Suguba</button><h3>Espace commerçants</h3><button id="bv">🏪 Ma boutique</button></nav>
 <p id="info" role="status"></p>
 <div class="grid" style="margin-bottom:10px"><button id="retour" hidden>⬅️ Retour</button><button id="lire">🔊 Écouter la page</button></div><div id="view"></div>
 </main>
-<div id="voile" hidden></div><aside id="tiroir" aria-label="Réglages"><button id="fermer">✕ Fermer</button><p id="pinfo" role="status"></p><div id="panneau"></div></aside>
+<nav id="barre"><button id="bc"><i>🏠</i>Accueil</button><button id="vd"><i>🎬</i>Vidéos</button><button id="mc"><i>📦</i>Commandes</button><button id="mf"><i>🧾</i>Factures</button><button id="bv"><i>🏪</i>Boutique</button></nav>
+<div id="voile" hidden></div><aside id="tiroir" aria-label="Réglages"><button id="fermer">✕ Fermer</button><p id="pinfo" role="status"></p><button id="pa" hidden>🤝 Gagner de l’argent</button><div id="panneau"></div></aside>
 <template id="aide"><details class="card"><summary><b>Conditions d’utilisation</b></summary>
 <p>Mali Suguba met en relation clients et commerçants. Chaque boutique est responsable de ses produits, prix, stocks, livraisons et remboursements.</p>
 <p>Produits interdits, faux ou périmés : la boutique peut être suspendue. Les médicaments sont délivrés seulement sur décision d’une pharmacie autorisée.</p>
@@ -70,7 +78,7 @@ const wa=(num,msg,label)=>el("a",label,{href:"https://wa.me/"+num+"?text="+encod
 function check(r){if(r.error){say("Erreur : "+r.error.message);throw r.error}return r.data}
 function form(label,fields,fn){const f=el("form"),b=el("button",label);f.append(...fields,b);f.onsubmit=async e=>{e.preventDefault();b.disabled=true;say("");try{await fn()}finally{b.disabled=false}};return f}
 
-function marches(){say("Choisissez un marché");const g=el("div","",{className:"grid"});g.append(...MARCHES.map(m=>btn(m,()=>boutiques(m))));view.replaceChildren(el("p",R.annonce),g);panier()}
+function marches(){say("Choisissez un marché");const g=el("div","",{className:"grid"});g.className="marches";const IM=["🛍️","🏬","🥬","🧺","🧵","🥩","👗","💊","🐄","🐔"];g.append(...MARCHES.map((m,k)=>{const x=btn("",()=>boutiques(m));x.append(el("i",IM[k]),m);return x}));view.replaceChildren(el("p",R.annonce),g);panier()}
 async function boutiques(m){const list=check(await db.from("boutiques").select("*").eq("marche",m).eq("validee",true).gte("abonne_jusqu",new Date().toISOString().slice(0,10)));say(m+(list.length?"":" : pas encore de boutique"));const av=list.length?check(await db.from("avis").select("boutique_id,note").in("boutique_id",list.map(b=>b.id))):[];view.replaceChildren(...list.map(b=>card(btn("🏪 "+b.nom,()=>m==="PHARMACIE"?demande(b):produits(b)),el("div",moyenne(av.filter(a=>a.boutique_id===b.id))))));if(m!=="PHARMACIE"&&list.length)recherche(list);
 view.append(el("p"),btn("← Marchés",marches));panier()}
 async function photo(file){const img=await createImageBitmap(file),k=Math.min(1,1200/Math.max(img.width,img.height)),c=el("canvas","",{width:img.width*k,height:img.height*k});c.getContext("2d").drawImage(img,0,0,c.width,c.height);return new Promise(r=>c.toBlob(r,"image/jpeg",.8))}
@@ -199,7 +207,7 @@ view.replaceChildren(form("Enregistrer",[p,q],async()=>{if(p.value!==q.value)ret
 function connexion(){say("Connexion commerçant");const m=field("E-mail","email"),p=field("Mot de passe (6 caractères minimum)","password");p.minLength=6;
 view.replaceChildren(form("Se connecter",[m,p],async()=>{check(await db.auth.signInWithPassword({email:m.value,password:p.value}));commercant()}),
 btn("Créer mon compte",async()=>{if(!m.reportValidity()||!p.reportValidity())return;const d=check(await db.auth.signUp({email:m.value,password:p.value}));d.session?commercant():say("Vérifiez votre e-mail, puis connectez-vous.")}),btn("Mot de passe oublié ?",async()=>{if(!m.reportValidity())return;check(await db.auth.resetPasswordForEmail(m.value,{redirectTo:location.origin+location.pathname}));say("Si ce compte existe, un e-mail a été envoyé. Regardez aussi les spams.")}))}
-$("bc").onclick=async()=>{await quitterAdmin();marches()};$("bv").onclick=async()=>{await quitterAdmin();commercant()};$("ba").onclick=accesAdmin;$("vd").onclick=videos;$("pa").onclick=parrainage;$("mc").onclick=()=>suivi(false);$("mf").onclick=()=>suivi(true);
+$("bc").onclick=async()=>{await quitterAdmin();marches()};$("bv").onclick=async()=>{await quitterAdmin();commercant()};$("ba").onclick=accesAdmin;$("vd").onclick=videos;$("pa").onclick=()=>{tiroir(false);parrainage()};for(const x of $("barre").children)x.addEventListener("click",()=>{for(const y of $("barre").children)y.removeAttribute("aria-current");x.setAttribute("aria-current","page");scrollTo(0,0)});$("bc").setAttribute("aria-current","page");$("mc").onclick=()=>suivi(false);$("mf").onclick=()=>suivi(true);
 let pref={theme:"auto",taille:"15px",son:"oui"};try{pref={...pref,...JSON.parse(localStorage.getItem("ms-pref"))}}catch(e){}
 const sombre=matchMedia("(prefers-color-scheme: dark)");
 function appliquer(){document.documentElement.dataset.theme=pref.theme==="auto"?(sombre.matches?"dark":"light"):pref.theme;document.body.style.fontSize=pref.taille}
