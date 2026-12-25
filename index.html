@@ -36,6 +36,14 @@ main{padding-bottom:110px}
 #retour,#lire{padding:6px;font-size:.85rem;border-radius:99px}
 .marches{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}.marches button{padding:14px 4px;font-size:.75rem;border-radius:18px;overflow-wrap:anywhere}.marches i{display:block;font-style:normal;font-size:2.2rem;margin-bottom:4px}
 .card{border-radius:16px}
+.onglets{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(64px,1fr);gap:6px;overflow-x:auto;padding:8px 2px;margin-bottom:10px}
+.onglets button{border:0;background:none;padding:2px;font-size:.7rem}.onglets i{display:flex;align-items:center;justify-content:center;width:52px;height:52px;margin:0 auto 4px;border-radius:50%;background:var(--card);border:2px solid var(--line);font-style:normal;font-size:1.5rem}
+.onglets button[aria-current] i{border-color:var(--or)}.onglets button[aria-current]{color:var(--or)}
+.card{padding:14px;margin-bottom:12px;box-shadow:0 2px 8px #0000000f}
+input,select{border-radius:16px;padding:14px;font-size:1rem}
+#view button{border-radius:16px;min-height:48px}#view .onglets button{min-height:0}#view form button{border-radius:99px;font-size:1.05rem}
+#view form{margin-bottom:12px}#view .grid .card{padding:8px}#view .grid .card button{width:100%}
+summary{padding:8px 0;font-weight:700}
 </style>
 </head>
 <body>
@@ -69,7 +77,8 @@ let R={code_marchand:"",whatsapp:"",prix:25000,annonce:""};
 const $=id=>document.getElementById(id),view=$("view"),cart=new Map();
 function el(tag,text,props={}){const e=Object.assign(document.createElement(tag),props);if(text)e.textContent=text;return e}
 const btn=(t,fn)=>el("button",t,{type:"button",onclick:fn});
-const field=(ph,type="text")=>el("input","",{placeholder:ph,type,required:true});
+const picto=(p,t)=>t==="file"?"":t==="password"?"🔒 ":t==="email"?"✉️ ":t==="tel"?"📞 ":t==="date"?"":/livr|Ville|quartier/i.test(p)?"📍 ":/Prix|Montant/.test(p)?"💰 ":/Stock/.test(p)?"📦 ":/Couleur/.test(p)?"🎨 ":/Taille/.test(p)?"📏 ":/vidéo/i.test(p)?"🎬 ":/boutique|produit|médicament/i.test(p)?"🏷️ ":/nom|Personne/i.test(p)?"👤 ":"";
+const field=(ph,type="text")=>el("input","",{placeholder:picto(ph,type)+ph,type,required:true,ariaLabel:ph});
 const say=t=>{$("info").textContent=t;$("pinfo").textContent=t};
 const tiroir=o=>{$("tiroir").classList.toggle("ouvert",o);$("voile").hidden=!o};
 const money=n=>n.toLocaleString("fr-FR")+" FCFA";
@@ -121,13 +130,13 @@ return c}));const nb=await suiviPharma(factures);if(!l.length&&!nb)view.append(e
 async function produits(b){const list=check(await db.from("produits").select("*").eq("boutique_id",b.id).eq("actif",true));say(b.nom);const g=el("div","",{className:"grid"});
 for(const p of list){const c=el("div","",{className:"card"});if(p.photo_url)c.append(el("img","",{src:p.photo_url,alt:p.nom,loading:"lazy"}));if(p.expiration&&p.expiration<today())continue;c.append(el("b",p.nom),el("div",money(p.prix)),el("div",p.description||""),el("div",p.expiration?"Expire le "+jour(p.expiration):""),el("div",p.stock?"Stock : "+p.stock:"Épuisé"));
 const sels=[["Taille / pointure",p.tailles],["Couleur",p.couleurs]].filter(x=>x[1]).map(([t,v])=>{const x=el("select");x.add(new Option(t+" ?",""));v.split(",").map(y=>y.trim()).filter(Boolean).forEach(y=>x.add(new Option(y)));x.dataset.t=t;return x});
-if(p.stock)c.append(...sels,btn("Ajouter",()=>{if(sels.some(x=>!x.value))return say("Choisissez la taille et la couleur proposées pour cet article.");const choix=sels.map(x=>x.dataset.t+" : "+x.value).join(", "),k=p.id+"|"+choix,l=cart.get(k)||{k,p,b,choix,q:0};const pris=[...cart.values()].filter(y=>y.p.id===p.id).reduce((n,y)=>n+y.q,0);if(pris<Math.min(p.stock,100))l.q++;if(l.q)cart.set(k,l);produits(b)}));g.append(c)}
+if(p.stock)c.append(...sels,btn("🛒 Ajouter",()=>{if(sels.some(x=>!x.value))return say("Choisissez la taille et la couleur proposées pour cet article.");const choix=sels.map(x=>x.dataset.t+" : "+x.value).join(", "),k=p.id+"|"+choix,l=cart.get(k)||{k,p,b,choix,q:0};const pris=[...cart.values()].filter(y=>y.p.id===p.id).reduce((n,y)=>n+y.q,0);if(pris<Math.min(p.stock,100))l.q++;if(l.q)cart.set(k,l);produits(b)}));g.append(c)}
 const av=check(await db.from("avis").select("*").eq("boutique_id",b.id).order("id",{ascending:false}).limit(20));view.replaceChildren(card(abonner(b),...(https(b.live_url)?[lien("🔴 En direct",b.live_url)]:[])),g,btn("← Boutiques",()=>boutiques(b.marche)),card(el("b","Avis clients · "+moyenne(av)),...av.map(a=>el("div",etoiles(a.note)+(a.nom?" "+a.nom+" :":"")+" "+(a.texte||"")))));panier()}
 function panier(){if(!cart.size)return;const box=el("div","",{className:"card"});box.append(el("h3","Votre panier"));
-for(const [id,l] of cart)box.append(el("div",l.q+" × "+l.p.nom+(l.choix?" ["+l.choix+"]":"")+" ("+l.b.nom+") : "+money(l.q*l.p.prix)),btn("Retirer",()=>{cart.delete(id);box.remove();panier()}));
+for(const [id,l] of cart)box.append(el("div",l.q+" × "+l.p.nom+(l.choix?" ["+l.choix+"]":"")+" ("+l.b.nom+") : "+money(l.q*l.p.prix)),btn("🗑️ Retirer",()=>{cart.delete(id);box.remove();panier()}));
 const f=[field("Votre nom"),field("Votre téléphone","tel"),field("Personne à livrer"),field("Son téléphone","tel"),field("Ville, quartier, repère")];
 const out=el("div");
-box.append(el("small","En commandant, vous acceptez les conditions et la confidentialité (⚙️ Réglages)."),form("Commander",f,async()=>{const v=f.map(i=>i.value),shops=new Map();for(const l of cart.values())shops.set(l.b.id,[...(shops.get(l.b.id)||[]),l]);
+box.append(el("small","En commandant, vous acceptez les conditions et la confidentialité (⚙️ Réglages)."),form("✅ Commander",f,async()=>{const v=f.map(i=>i.value),shops=new Map();for(const l of cart.values())shops.set(l.b.id,[...(shops.get(l.b.id)||[]),l]);
 for(const [sid,ls] of shops){const n=check(await db.rpc("commander",{p_boutique:sid,p_client_nom:v[0],p_client_tel:v[1],p_dest_nom:v[2],p_dest_tel:v[3],p_adresse:v[4],p_articles:ls.map(l=>({produit:l.p.id,quantite:l.q,choix:l.choix}))}));
 try{localStorage.setItem("ms-cmd",JSON.stringify([...jetons(),n.jeton].slice(-100)))}catch(e){};if(stock("ms-ref"))await db.rpc("lier_commande",{p_jeton:n.jeton,p_code:stock("ms-ref")});ls.forEach(l=>cart.delete(l.k));out.append(wa(ls[0].b.whatsapp,"Commande n° "+n.id+"\n"+ls.map(l=>l.q+" × "+l.p.nom+(l.choix?" ["+l.choix+"]":"")).join("\n")+"\nLivrer à "+v[2]+", "+v[3]+", "+v[4],"Envoyer la commande n° "+n.id+" à "+ls[0].b.nom))}
 out.append(el("p","Attendez la confirmation du prix et de la livraison avant de payer."))}),out);view.append(box)}
@@ -140,7 +149,7 @@ const n=field("Nom du livreur"),t=field("Téléphone du livreur","tel");n.value=
 async function infos(c,p){const r=await db.rpc("mes_livreurs",{p_cmd:c,p_dem:p});return new Map((r.data||[]).map(x=>[x.jeton,x]))}
 function livreur(i){const d=el("div");if(i?.vue_le)d.append(el("b","👁️ Vue par la boutique"));if(i?.livreur_tel)d.append(el("div","🛵 Livreur : "+i.livreur),el("a","📞 Appeler "+i.livreur_tel,{href:"tel:"+i.livreur_tel.replace(/[^+0-9]/g,"")}));return d}
 const card=(...c)=>{const d=el("div","",{className:"card"});d.append(...c);return d};
-function onglets(list,actif,go){const g=el("div","",{className:"grid",style:"margin-bottom:12px"});g.append(...list.map(t=>{const nb=t==="Commandes"&&nouvelles;const b=btn(({Commandes:"📦 ",Livraison:"🛵 ",Stock:"📊 ",Ajouter:"➕ ",Compta:"💰 ",Paiement:"💳 "}[t]||"")+t,()=>go(t));if(nb)b.dataset.n=nb;if(t===actif)b.style.borderColor="var(--or)";return b}));return g}
+function onglets(list,actif,go){const IC={Commandes:"📦",Livraison:"🛵",Stock:"📊",Ajouter:"➕",Compta:"💰",Paiement:"💳",Demandes:"🙋",Paiements:"💳",Reçus:"🧾",Boutiques:"🏪",Tarifs:"🏷️",Parrainage:"🤝"};const g=el("div","",{className:"onglets"});g.append(...list.map(t=>{const b=btn("",()=>go(t));b.append(el("i",IC[t]||"•"),t);b.dataset.t=t;if(t===actif)b.setAttribute("aria-current","page");if(t==="Commandes"&&nouvelles)b.dataset.n=nouvelles;return b}));return g}
 const recu=(b,p)=>"MALI SUGUBA : REÇU N° "+p.id+"\nBoutique : "+b.nom+" ("+b.marche+")\nMontant : "+money(p.montant||0)+"\nPaiement : "+p.reference+"\nValidé le : "+jour(p.valide_le)+(p.code_recu?"\nCode de confirmation : "+p.code_recu:"")+"\nAssistance : +223 71 61 20 12";
 const partager=t=>btn("Partager ou copier le reçu",async()=>{try{if(navigator.share)await navigator.share({text:t});else{await navigator.clipboard.writeText(t);say("Reçu copié")}}catch(e){}});
 const ecouter=t=>btn("🔊 Écouter",()=>{if(!window.speechSynthesis)return say("La lecture vocale n’est pas disponible sur ce téléphone.");speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t);u.lang="fr-FR";u.rate=.9;speechSynthesis.speak(u)});
@@ -174,7 +183,7 @@ async function accesAdmin(){await db.auth.signOut();enAdmin=false;say("Accès ad
 view.replaceChildren(form("Entrer",[m,p],async()=>{check(await db.auth.signInWithPassword({email:m.value,password:p.value}));if(check(await db.rpc("est_admin"))){enAdmin=true;return admin()}await db.auth.signOut();say("Ce compte n’est pas administrateur.")}))}
 let onglet="Commandes";
 async function commercant(t=onglet){const {data:{session}}=await db.auth.getSession();if(!session)return connexion();
-const b=check(await db.from("boutiques").select("*").eq("proprietaire",session.user.id).maybeSingle());const out=btn("Se déconnecter",async()=>{await db.auth.signOut();connexion()});
+const b=check(await db.from("boutiques").select("*").eq("proprietaire",session.user.id).maybeSingle());const out=btn("🚪 Se déconnecter",async()=>{await db.auth.signOut();connexion()});
 if(!b){const n=field("Nom de la boutique"),w=field("WhatsApp avec indicatif (223…)","tel"),s=el("select"),info=el("p");MARCHES.forEach(m=>s.add(new Option(m)));s.onchange=()=>info.textContent="1er mois gratuit, puis "+money(prix(s.value))+" par mois. 25 produits.";s.onchange();say("Créez votre boutique");
 view.replaceChildren(form("Envoyer ma demande",[s,info,n,w,el("small","En envoyant, vous acceptez les conditions et la confidentialité (⚙️ Réglages).")],async()=>{check(await db.from("boutiques").insert({nom:n.value,whatsapp:digits(w.value),marche:s.value}));if(stock("ms-ref"))await db.rpc("lier_boutique",{p_code:stock("ms-ref")});commercant()}),out);return}
 const ph=b.marche==="PHARMACIE",tabs=ph?["Commandes","Livraison","Paiement"]:["Commandes","Livraison","Stock","Ajouter","Compta","Paiement"];if(!tabs.includes(t))t="Commandes";onglet=t;
@@ -205,8 +214,8 @@ view.append(out)}
 function nouveauMotDePasse(){say("Choisissez un nouveau mot de passe");const p=field("Nouveau mot de passe (8 caractères minimum)","password"),q=field("Répétez le mot de passe","password");p.minLength=8;
 view.replaceChildren(form("Enregistrer",[p,q],async()=>{if(p.value!==q.value)return say("Les deux mots de passe sont différents.");check(await db.auth.updateUser({password:p.value}));await db.auth.signOut();connexion();say("Mot de passe changé. Connectez-vous.")}))}
 function connexion(){say("Connexion commerçant");const m=field("E-mail","email"),p=field("Mot de passe (6 caractères minimum)","password");p.minLength=6;
-view.replaceChildren(form("Se connecter",[m,p],async()=>{check(await db.auth.signInWithPassword({email:m.value,password:p.value}));commercant()}),
-btn("Créer mon compte",async()=>{if(!m.reportValidity()||!p.reportValidity())return;const d=check(await db.auth.signUp({email:m.value,password:p.value}));d.session?commercant():say("Vérifiez votre e-mail, puis connectez-vous.")}),btn("Mot de passe oublié ?",async()=>{if(!m.reportValidity())return;check(await db.auth.resetPasswordForEmail(m.value,{redirectTo:location.origin+location.pathname}));say("Si ce compte existe, un e-mail a été envoyé. Regardez aussi les spams.")}))}
+view.replaceChildren(form("🔓 Se connecter",[m,p],async()=>{check(await db.auth.signInWithPassword({email:m.value,password:p.value}));commercant()}),
+btn("➕ Créer mon compte",async()=>{if(!m.reportValidity()||!p.reportValidity())return;const d=check(await db.auth.signUp({email:m.value,password:p.value}));d.session?commercant():say("Vérifiez votre e-mail, puis connectez-vous.")}),btn("Mot de passe oublié ?",async()=>{if(!m.reportValidity())return;check(await db.auth.resetPasswordForEmail(m.value,{redirectTo:location.origin+location.pathname}));say("Si ce compte existe, un e-mail a été envoyé. Regardez aussi les spams.")}))}
 $("bc").onclick=async()=>{await quitterAdmin();marches()};$("bv").onclick=async()=>{await quitterAdmin();commercant()};$("ba").onclick=accesAdmin;$("vd").onclick=videos;$("pa").onclick=()=>{tiroir(false);parrainage()};for(const x of $("barre").children)x.addEventListener("click",()=>{for(const y of $("barre").children)y.removeAttribute("aria-current");x.setAttribute("aria-current","page");scrollTo(0,0)});$("bc").setAttribute("aria-current","page");$("mc").onclick=()=>suivi(false);$("mf").onclick=()=>suivi(true);
 let pref={theme:"auto",taille:"15px",son:"oui"};try{pref={...pref,...JSON.parse(localStorage.getItem("ms-pref"))}}catch(e){}
 const sombre=matchMedia("(prefers-color-scheme: dark)");
@@ -238,7 +247,7 @@ let n=0;const {data:{session}}=await db.auth.getSession();
 if(session&&!enAdmin){const {data:b}=await db.from("boutiques").select("id,marche").eq("proprietaire",session.user.id).maybeSingle();
 if(b){let vu=0;try{vu=+localStorage.getItem("ms-vu-"+b.id)||0}catch(e){}const r=await db.from(b.marche==="PHARMACIE"?"demandes":"commandes").select("id",{count:"exact",head:true}).eq("boutique_id",b.id).gt("id",vu);n=r.count||0}}
 if(n>nouvelles){bip(880);setTimeout(()=>bip(1100),150);say("🔔 Nouvelle commande reçue ("+n+")")}nouvelles=n;pastille($("bv"),n);
-const tab=[...view.querySelectorAll("button")].find(x=>x.textContent==="📦 Commandes");if(tab)pastille(tab,n)
+const tab=[...view.querySelectorAll("button")].find(x=>x.dataset.t==="Commandes");if(tab)pastille(tab,n)
 }catch(e){}finally{occupe=false}}
 setInterval(notifs,30000);document.addEventListener("visibilitychange",notifs);
 new MutationObserver(()=>{clearTimeout(attente);attente=setTimeout(notifs,600)}).observe(view,{childList:true});
