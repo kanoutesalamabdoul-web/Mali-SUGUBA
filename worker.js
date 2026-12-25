@@ -37,10 +37,87 @@ async function trouverImage(u) {
   const balise = (page.match(/<meta[^>]+property=["']og:image["'][^>]*>/i) || [])[0] || "";
   return ((balise.match(/content=["']([^"']+)/i) || [])[1] || "").replace(/&amp;/g, "&");
 }
+// ---- Notifications : seule la base (qui a la clé privée) peut envoyer ----
+const SUPA = "https://ngujjhjfoqcjkhklbqwl.supabase.co/rest/v1/rpc/";
+const PUBLIQUE = "sb_publishable_SYc9lkluiVb2d-4FJBLhnQ_fHHFHGaM";
+const PUSH = /^(fcm\.googleapis\.com|android\.googleapis\.com|[a-z0-9-]+\.google\.com|([a-z0-9-]+\.)*(services\.mozilla|push\.apple|notify\.windows)\.com)$/;
+const enc = new TextEncoder();
+const b64 = (b) => btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+const oct = (t) => Uint8Array.from(atob(t.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
+const coller = (...l) => {
+  const r = new Uint8Array(l.reduce((n, x) => n + x.length, 0));
+  let i = 0;
+  for (const x of l) { r.set(x, i); i += x.length; }
+  return r;
+};
+const rpc = (f, corps) => fetch(SUPA + f, {
+  method: "POST", body: JSON.stringify(corps),
+  headers: { "content-type": "application/json", apikey: PUBLIQUE },
+});
+let clePub = null;
+async function signature(pub, priv) {
+  if (clePub !== pub) {
+    const r = await rpc("cle_push", {});
+    clePub = r.ok ? await r.json() : null;
+  }
+  if (!clePub || clePub !== pub) return null;
+  const p = oct(pub);
+  const jwk = { kty: "EC", crv: "P-256", x: b64(p.slice(1, 33)), y: b64(p.slice(33, 65)) };
+  const alg = { name: "ECDSA", namedCurve: "P-256" }, sha = { name: "ECDSA", hash: "SHA-256" };
+  const secrete = await crypto.subtle.importKey("jwk", { ...jwk, d: priv }, alg, false, ["sign"]);
+  const ouverte = await crypto.subtle.importKey("jwk", jwk, alg, false, ["verify"]);
+  const essai = crypto.getRandomValues(new Uint8Array(32));
+  if (!await crypto.subtle.verify(sha, ouverte, await crypto.subtle.sign(sha, secrete, essai), essai)) return null;
+  return (t) => crypto.subtle.sign(sha, secrete, enc.encode(t));
+}
+async function hkdf(sel, cle, info, n) {
+  const k = await crypto.subtle.importKey("raw", cle, "HKDF", false, ["deriveBits"]);
+  return new Uint8Array(await crypto.subtle.deriveBits({ name: "HKDF", hash: "SHA-256", salt: sel, info }, k, n * 8));
+}
+async function chiffrer(texte, abo) {
+  const client = oct(abo.p256dh);
+  const paire = await crypto.subtle.generateKey({ name: "ECDH", namedCurve: "P-256" }, true, ["deriveBits"]);
+  const serveur = new Uint8Array(await crypto.subtle.exportKey("raw", paire.publicKey));
+  const pc = await crypto.subtle.importKey("raw", client, { name: "ECDH", namedCurve: "P-256" }, false, []);
+  const commun = new Uint8Array(await crypto.subtle.deriveBits({ name: "ECDH", public: pc }, paire.privateKey, 256));
+  const ikm = await hkdf(oct(abo.auth), commun, coller(enc.encode("WebPush: info\0"), client, serveur), 32);
+  const sel = crypto.getRandomValues(new Uint8Array(16));
+  const cle = await hkdf(sel, ikm, enc.encode("Content-Encoding: aes128gcm\0"), 16);
+  const iv = await hkdf(sel, ikm, enc.encode("Content-Encoding: nonce\0"), 12);
+  const k = await crypto.subtle.importKey("raw", cle, "AES-GCM", false, ["encrypt"]);
+  const c = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv }, k, coller(enc.encode(texte), new Uint8Array([2]))));
+  return coller(sel, new Uint8Array([0, 0, 16, 0, 65]), serveur, c);
+}
+async function notifier(request) {
+  const non = (s) => new Response("", { status: s });
+  try {
+    const t = await request.text();
+    if (t.length > 60000) return non(413);
+    const { pub, priv, abos, data } = JSON.parse(t);
+    const signer = await signature(String(pub), String(priv));
+    if (!signer) return non(403);
+    const texte = JSON.stringify(data).slice(0, 2000);
+    const etats = await Promise.all(abos.slice(0, 20).map(async (a) => {
+      try {
+        const u = lireUrl(a.endpoint, PUSH);
+        if (!u) return 0;
+        const jwt = b64(enc.encode('{"typ":"JWT","alg":"ES256"}')) + "." + b64(enc.encode(JSON.stringify({
+          aud: u.origin, exp: Math.floor(Date.now() / 1000) + 43200, sub: "https://malisuguba.org" })));
+        const r = await fetch(u, { method: "POST", body: await chiffrer(texte, a), signal: AbortSignal.timeout(8000),
+          headers: { "content-encoding": "aes128gcm", "content-type": "application/octet-stream", ttl: "86400",
+            urgency: "high", authorization: "vapid t=" + jwt + "." + b64(await signer(jwt)) + ", k=" + pub } });
+        if (r.status === 404 || r.status === 410) await rpc("oublier_push", { p_cle: a.cle });
+        return r.status;
+      } catch { return -1; }
+    }));
+    return Response.json({ etats });
+  } catch { return non(400); }
+}
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
     const rien = (s) => new Response("", { status: s, headers: { "cache-control": "public, max-age=600" } });
+    if (url.pathname === "/notifier" && request.method === "POST") return notifier(request);
     if (url.pathname !== "/apercu" || request.method !== "GET") return rien(404);
     const lien = lireUrl(url.searchParams.get("u") || "", PERMIS);
     if (!lien) return rien(400);
