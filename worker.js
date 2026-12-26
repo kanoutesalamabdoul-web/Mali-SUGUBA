@@ -121,7 +121,7 @@ async function page(request, env) {
   rep.headers.set("content-security-policy", "frame-ancestors 'none'");
   rep.headers.set("x-content-type-options", "nosniff");
   rep.headers.set("referrer-policy", "strict-origin-when-cross-origin");
-  rep.headers.set("permissions-policy", "geolocation=(self), camera=(), microphone=(), payment=()");
+  rep.headers.set("permissions-policy", "geolocation=(self), camera=(), microphone=(self), payment=()");
   rep.headers.set("strict-transport-security", "max-age=31536000");
   return rep;
 }
