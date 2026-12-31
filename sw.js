@@ -30,6 +30,28 @@ self.addEventListener("activate", (e) => e.waitUntil((async () => {
 const horsLigne = () => new Response(HORS_LIGNE, {
   status: 503, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" },
 });
+// Les photos des articles déjà vues restent dans le téléphone (400 au plus). Une photo « en attente » de sa version légère est redemandée derrière.
+const PHOTOS = "ms-photos-1", PLACES = 400;
+async function photoGardee(e, cle) {
+  const c = await caches.open(PHOTOS), g = await c.match(cle);
+  const chercher = async () => {
+    const r = await fetch(cle);
+    if (bonne(r) && /^image\//.test(r.headers.get("content-type") || "")) {
+      const k = r.clone();
+      e.waitUntil((async () => {
+        await c.put(cle, k);
+        const l = await c.keys();
+        for (const x of l.slice(0, Math.max(0, l.length - PLACES))) await c.delete(x);
+      })().catch(() => {}));
+    }
+    return r;
+  };
+  if (g) {
+    if (g.headers.get("x-attente")) e.waitUntil(chercher().catch(() => {}));
+    return g;
+  }
+  return chercher();
+}
 self.addEventListener("fetch", (e) => {
   const q = e.request, u = new URL(q.url);
   if (q.method !== "GET" || u.origin !== self.location.origin) return;
@@ -39,6 +61,7 @@ self.addEventListener("fetch", (e) => {
     e.waitUntil(reseau.catch(() => {}));
     return e.respondWith(caches.match("/", { cacheName: GARDE }).then((g) => g || reseau).catch(horsLigne));
   }
+  if (/^\/photos\/[\w-]+\/(m-)?\d+\.jpg$/.test(u.pathname) && !u.search) return e.respondWith(photoGardee(e, u.pathname));
   const cle = u.pathname + u.search;
   if (FIXES.includes(cle)) e.respondWith((async () => {
     const c = await caches.open(GARDE), g = await c.match(cle);

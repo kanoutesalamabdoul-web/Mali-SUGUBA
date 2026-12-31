@@ -125,11 +125,35 @@ async function page(request, env) {
   rep.headers.set("strict-transport-security", "max-age=31536000");
   return rep;
 }
+// ---- Photos des articles : /photos/BOUTIQUE/123.jpg (grande) ou /photos/BOUTIQUE/m-123.jpg (petite) ----
+// Gardées par Cloudflare près des clients. Si la version légère n'existe pas encore, on donne la photo d'origine, gardée 10 minutes seulement.
+const PHOTO = /^\/photos\/([0-9a-f-]{36})\/(m-)?(\d{10,16}\.jpg)$/;
+const DOSSIER = "https://ngujjhjfoqcjkhklbqwl.supabase.co/storage/v1/object/public/photos/";
+async function photo([, boutique, petite, nom], origine, ctx) {
+  const cle = new Request(origine + "/photos/" + boutique + "/" + (petite || "") + nom);
+  const garde = await caches.default.match(cle);
+  if (garde) return garde;
+  for (const essai of petite ? ["m-", "g-", ""] : ["g-", ""]) {
+    let r;
+    try { r = await fetch(DOSSIER + boutique + "/" + essai + nom, { signal: AbortSignal.timeout(15000) }); } catch { break; }
+    if (!r.ok || !/^image\/(jpeg|png|webp)/.test(r.headers.get("content-type") || "")) { await r.body?.cancel(); continue; }
+    const attente = petite ? essai !== "m-" : essai === "" && +r.headers.get("content-length") > 130000;
+    const rep = new Response(r.body, { headers: {
+      "content-type": r.headers.get("content-type"), "x-content-type-options": "nosniff",
+      "cache-control": attente ? "public, max-age=600" : "public, max-age=31536000, immutable",
+      ...(attente ? { "x-attente": "1" } : {}) } });
+    ctx.waitUntil(caches.default.put(cle, rep.clone()));
+    return rep;
+  }
+  return new Response("", { status: 404, headers: { "cache-control": "no-store" } });
+}
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
     const rien = (s) => new Response("", { status: s, headers: { "cache-control": "public, max-age=600" } });
     if (url.pathname === "/notifier" && request.method === "POST") return notifier(request);
+    const ph = PHOTO.exec(url.pathname);
+    if (ph) return request.method === "GET" ? photo(ph, url.origin, ctx) : rien(405);
     if (/^\/index(%20| )3/i.test(url.pathname)) return Response.redirect(url.origin + "/", 301);
     if (env.ASSETS && (url.pathname === "/" || /^\/index/.test(url.pathname))) return page(request, env);
     if (url.pathname !== "/apercu" || request.method !== "GET") return rien(404);
